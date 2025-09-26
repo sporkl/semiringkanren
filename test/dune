@@ -1,0 +1,24 @@
+(library
+ (name semiringkanren_examples)
+ (modules semiringkanren_examples)
+ (libraries semiringkanren))
+
+(library
+ (name semiringkanren_evaluators)
+ (modules semiringkanren_evaluators)
+ (libraries semiringkanren))
+
+(test
+ (name test_array_sk_max_add)
+ (modules test_array_sk_max_add)
+ (libraries semiringkanren semiringkanren_examples))
+
+(test
+ (name test_array_sk_add_mul)
+ (modules test_array_sk_add_mul)
+ (libraries semiringkanren semiringkanren_examples))
+
+(test
+  (name test_sat_sk)
+  (modules test_sat_sk)
+  (libraries semiringkanren semiringkanren_examples))

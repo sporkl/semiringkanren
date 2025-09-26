@@ -1,0 +1,4 @@
+(library
+ (name semiringkanren)
+ (public_name semiringkanren)
+ (libraries nx msat msat.sat msat.tseitin))
