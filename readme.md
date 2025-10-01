@@ -6,6 +6,8 @@ The language is defined in `lib/sk.ml`. `lib/array_sk.ml` and `lib/sat_sk.ml` ar
 
 For the benchmarks, see [https://github.com/chihyang/tensorkanren_benchmark](https://github.com/chihyang/tensorkanren_benchmark) .
 
+For the paper, see [https://arxiv.org/abs/2509.22614](https://arxiv.org/abs/2509.22614) .
+
 *Dependencies:*
 
 - Nx (from Raven, still in alpha), use `opam pin add raven https://github.com/raven-ml/raven.git`
