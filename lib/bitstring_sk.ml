@@ -47,40 +47,46 @@ let rec decompile_adv (v : adv) (t : adt) : adv =
 
 (* variable (of compiled type) and original type, ensures only inhabits valid values *)
 let rec enforce_var_type (v : var) (ot : adt) =
-  let vv, vt = v in
+  let _, vt = v in
   match (vt, ot) with
   | Unit, Unit -> Succeed
   | Sum (Unit, Unit), Sum (Unit, Unit) -> Succeed
   | Sum (Unit, Unit), Unit -> trueo v
   | Prod (Sum (Unit, Unit), wt), Sum (at, bt) ->
+      let tag = (gensym ~s:"tag" (), bool_adt) in
+      let w = (gensym ~s: "w" (), wt) in
       Fresh
-        ( bool_adt,
+        ( tag,
           Fresh
-            ( wt,
+            ( w,
               Conj
-                ( Pairo ((vv + 2, vt), (1, bool_adt), (0, wt)),
+                ( Pairo (v, tag, w),
                   Disj
-                    ( Conj (trueo (1, bool_adt), enforce_var_type (0, wt) at),
-                      Conj (falseo (1, bool_adt), enforce_var_type (0, wt) bt)
+                    ( Conj (trueo tag, enforce_var_type w at),
+                      Conj (falseo tag, enforce_var_type w bt)
                     ) ) ) )
   | Prod (xt, yt), Unit ->
+      let x = (gensym ~s:"x" (), xt) in
+      let y = (gensym ~s:"y" (), yt) in
       Fresh
-        ( xt,
+        ( x,
           Fresh
-            ( yt,
+            ( y,
               Conj
-                ( Pairo ((vv + 2, vt), (1, xt), (0, yt)),
+                ( Pairo (v, x, y),
                   Conj
-                    ( enforce_var_type (1, xt) Unit,
-                      enforce_var_type (0, yt) Unit ) ) ) )
+                    ( enforce_var_type x Unit,
+                      enforce_var_type y Unit ) ) ) )
   | Prod (xt, yt), Prod (at, bt) ->
+      let x = (gensym ~s:"x" (), xt) in
+      let y = (gensym ~s:"y" (), yt) in
       Fresh
-        ( xt,
+        ( x,
           Fresh
-            ( yt,
+            ( y,
               Conj
-                ( Pairo ((vv + 2, vt), (1, xt), (0, yt)),
-                  Conj (enforce_var_type (1, xt) at, enforce_var_type (0, yt) bt)
+                ( Pairo (v, x, y),
+                  Conj (enforce_var_type x at, enforce_var_type y bt)
                 ) ) )
   | _ -> invalid_arg "Var has improperly compiled type!"
 
@@ -91,43 +97,10 @@ let rec count_adt_bools (t : adt) : int =
   | Prod (at, bt) -> count_adt_bools at + count_adt_bools bt
   | _ -> invalid_arg "passed type must be compiled"
 
-(* unifies an adt with bool vars with debruijn indices in given inclusive range *)
-let rec unify_adt_bools (v : var) (first_bv : int) (num_bv : int) : 'elt sk =
-  let vv, vt = v in
-  match vt with
-  | Unit -> Succeed
-  | Sum (Unit, Unit) ->
-      if num_bv = 0 then trueo v (* force to a single value *)
-      else Eqo (v, (first_bv, bool_adt))
-  | Prod (xt, yt) ->
-      let xt_num_bools = count_adt_bools xt in
-      Fresh
-        ( xt,
-          Fresh
-            ( yt,
-              Conj
-                ( Pairo ((vv + 2, vt), (1, xt), (0, yt)),
-                  Conj
-                    ( unify_adt_bools (1, xt) (first_bv + 2) xt_num_bools,
-                      unify_adt_bools (0, yt)
-                        (first_bv + 2 + xt_num_bools)
-                        (num_bv - xt_num_bools) ) ) ) )
-  | _ -> invalid_arg "passed type must be compiled"
-
 (* assumes both source and target are (potentially different) compiled versions *)
 (* generates code so that they both hold the same value *)
-let rec coerced_unify (a : var) (b : var) =
-  let av, at = a in
-  let bv, bt = b in
-  if adt_size at > adt_size bt then
-    coerced_unify b a (* first variable should be smaller *)
-  else
-    let num_bools = count_adt_bools at in
-    create_freshes
-      (List.init num_bools (fun _ -> bool_adt))
-      (Conj
-         ( unify_adt_bools (av + num_bools, at) 0 num_bools,
-           unify_adt_bools (bv + num_bools, bt) 0 num_bools ))
+let coerced_unify (_a : var) (_b : var) =
+  assert false (* TODO: reimplement *)
 
 let rec compile_sk (e : 'elt sk) : 'elt sk =
   match e with
@@ -135,10 +108,12 @@ let rec compile_sk (e : 'elt sk) : 'elt sk =
   | Fail -> Fail
   | Conj (a, b) -> Conj (compile_sk a, compile_sk b)
   | Disj (a, b) -> Disj (compile_sk a, compile_sk b)
-  | Fresh (t, exp) ->
-      Fresh
-        ( compile_adt t,
-          Conj (enforce_var_type (0, compile_adt t) t, compile_sk exp) )
+  | Fresh ((var, t), exp) ->
+      let v = (var, compile_adt t) in
+      Fresh ( v,
+        Conj (
+          enforce_var_type v t,
+          compile_sk exp))
   | Rel (name, args) ->
       Rel (name, List.map (fun (v, vt) -> (v, compile_adt vt)) args)
   | Eqo (a, b) -> Eqo (compile_var a, compile_var b)
@@ -151,16 +126,20 @@ let rec compile_sk (e : 'elt sk) : 'elt sk =
       (* a + b, a *)
       let abtc = compile_adt abt in
       let[@warning "-8"] (Prod (_, vt)) = abtc in
+      let v = (gensym ~s:"v" (), vt) in
+      let tag = (gensym ~s:"tag" (), bool_adt) in
+      let ac = (a, compile_adt at) in
+      let abc = (ab, abtc) in
       (* get the compiled child type *)
       Fresh
-        ( vt,
+        ( v,
           Fresh
-            ( bool_adt,
+            ( tag,
               Conj
                 ( Conj
-                    ( coerced_unify (1, vt) (a + 2, compile_adt at),
-                      Pairo ((ab + 2, abtc), (0, bool_adt), (1, vt)) ),
-                  trueo (0, bool_adt) ) ) )
+                    ( coerced_unify v ac,
+                      Pairo (abc, tag, v) ),
+                  trueo tag ) ) )
   | Righto ((ab, Sum (Unit, Unit)), (b, Unit)) ->
       (* a + b, b *)
       Righto ((ab, Sum (Unit, Unit)), (b, Unit))
@@ -168,16 +147,20 @@ let rec compile_sk (e : 'elt sk) : 'elt sk =
       (* a + b, b *)
       let abtc = compile_adt abt in
       let[@warning "-8"] (Prod (_, vt)) = abtc in
+      let v = (gensym ~s:"v" (), vt) in
+      let tag = (gensym ~s:"tag" (), bool_adt) in
+      let bc = (b, compile_adt bt) in
+      let abc = (ab, abtc) in
       (* get the compiled child type *)
       Fresh
-        ( vt,
+        ( v,
           Fresh
-            ( bool_adt,
+            ( tag,
               Conj
                 ( Conj
-                    ( coerced_unify (1, vt) (b + 2, compile_adt bt),
-                      Pairo ((ab + 2, abtc), (0, bool_adt), (1, vt)) ),
-                  falseo (0, bool_adt) ) ) )
+                    ( coerced_unify v bc,
+                      Pairo (abc, tag, v) ),
+                  falseo tag ) ) )
   | Pairo ((ab, abt), (a, _at), (b, _bt)) ->
       (* a * b, a, b *)
       let abtc = compile_adt abt in
@@ -185,18 +168,18 @@ let rec compile_sk (e : 'elt sk) : 'elt sk =
       Pairo ((ab, abtc), (a, atc), (b, btc))
   | Factor x -> Factor x
 
-let enforce_arg_types (cts : adt list) (ots : adt list) : 'elt sk =
+let enforce_arg_types (args : var list) (ots : adt list) : 'elt sk =
   let enforce_exps =
-    List.map2 enforce_var_type (List.mapi (fun i t -> (i, t)) cts) ots
+    List.map2 enforce_var_type args ots
   in
   conj enforce_exps
 
 let compile_rel (r : 'elt rel) : 'elt rel =
-  let cargs = List.map compile_adt r.args in
+  let cargs = List.map (fun (var, t) -> (var, compile_adt t)) r.args in
   {
     name = r.name;
     args = cargs;
-    body = Conj (enforce_arg_types cargs r.args, compile_sk r.body);
+    body = Conj (enforce_arg_types cargs (List.map snd r.args), compile_sk r.body);
   }
 
 let compile_sk_prgm (p : 'elt sk_prgm) : 'elt sk_prgm = List.map compile_rel p

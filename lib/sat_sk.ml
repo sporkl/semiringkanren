@@ -22,13 +22,11 @@ let rec unroll_recursions (exp : 'elt sk) (rels : bool sk_prgm) (gas : int) :
   | Rel (name, args) ->
       if gas = 0 then Fail
       else
-        let nargs = List.length args in
-        let new_vars = List.mapi (fun idx (_vv, vt) -> (idx, vt)) args in
-        let old_vars = List.map (fun (vv, vt) -> (vv + nargs, vt)) args in
-        let arg_ts = List.map snd args in
+        let new_vars = List.map (fun (_vv, vt) -> (gensym ~s:"arg" (), vt)) args in
+        let old_vars = args in
         let bound_var_exp = bind_vars new_vars old_vars in
         let body = (List.find (fun r -> r.name = name) rels).body in
-        create_freshes arg_ts
+        create_freshes new_vars
           (Conj (bound_var_exp, unroll_recursions body rels (gas - 1)))
   | Eqo (a, b) -> Eqo (a, b)
   | Neqo (a, b) -> Neqo (a, b)
@@ -39,6 +37,7 @@ let rec unroll_recursions (exp : 'elt sk) (rels : bool sk_prgm) (gas : int) :
   | Factor x -> Factor x
 
 type satvar = SatUnit | SatVar of E.t | SatPair of satvar * satvar
+type named_satvar = string * satvar
 
 let rec string_of_satvar sv =
   match sv with
@@ -54,6 +53,9 @@ let rec satvar_of_adt typ =
   | Prod (a, b) -> SatPair (satvar_of_adt a, satvar_of_adt b)
   | Sum (_, _) -> invalid_arg "doesn't handle non-bool sums"
 
+let named_satvar_of_var (v, vt) =
+  (v, satvar_of_adt vt)
+
 (* vars unified with unit should be true *)
 (* otherwise unify via recursion and equality *)
 let rec unify_satvars sv1 sv2 =
@@ -64,38 +66,45 @@ let rec unify_satvars sv1 sv2 =
       F.make_and [ unify_satvars sv1a sv2a; unify_satvars sv1d sv2d ]
   | _ -> invalid_arg "Can only unify SatVars of same type"
 
+let unify_named_satvars nsv1 nsv2 =
+  unify_satvars (snd nsv1) (snd nsv2)
+
 (* env has satdts at index corresponding to variable number *)
-let rec sat_of_sk (exp : bool sk) (env : satvar list) : F.t =
+let rec sat_of_sk (exp : bool sk) (env : named_satvar list) : F.t =
   match exp with
   | Succeed -> F.f_true
   | Fail -> F.f_false
   | Conj (e1, e2) -> F.make_and [ sat_of_sk e1 env; sat_of_sk e2 env ]
   | Disj (e1, e2) -> F.make_or [ sat_of_sk e1 env; sat_of_sk e2 env ]
-  | Fresh (t, body) -> sat_of_sk body (satvar_of_adt t :: env)
+  | Fresh (v, body) -> sat_of_sk body (named_satvar_of_var v :: env)
   | Rel (_name, _args) -> invalid_arg "sat_of_sk doesn't handle recursions!"
-  | Eqo ((av, _at), (bv, _bt)) ->
-      unify_satvars (List.nth env av) (List.nth env bv)
-  | Neqo ((av, _at), (bv, _bt)) ->
-      F.make_not (unify_satvars (List.nth env av) (List.nth env bv))
+  | Eqo ((an, _at), (bn, _bt)) ->
+      let nsv1 = List.find (fun (n, _sv) -> n = an) env in
+      let nsv2 = List.find (fun (n, _sv) -> n = bn) env in
+      unify_named_satvars nsv1 nsv2
+  | Neqo ((an, _at), (bn, _bt)) ->
+      let nsv1 = List.find (fun (n, _sv) -> n = an) env in
+      let nsv2 = List.find (fun (n, _sv) -> n = bn) env in
+      F.make_not (unify_named_satvars nsv1 nsv2)
   | Soleo _a -> F.f_true
-  | Lefto ((abv, Sum (Unit, Unit)), (_av, Unit)) ->
+  | Lefto ((abn, Sum (Unit, Unit)), (_av, Unit)) ->
       (* should be true if ab is true *)
-      let[@warning "-partial-match"] (SatVar atom) = List.nth env abv in
+      let[@warning "-partial-match"] _, (SatVar atom) = List.find (fun (n, _sv) -> n = abn) env in
       F.make_atom atom
   | Lefto (_, _) ->
       invalid_arg "Lefto can only be applied to Sum (Unit, Unit) in SAT"
-  | Righto ((abv, Sum (Unit, Unit)), (_bv, Unit)) ->
+  | Righto ((abn, Sum (Unit, Unit)), (_bv, Unit)) ->
       (* should be true if ab is false *)
-      let[@warning "-partial-match"] (SatVar atom) = List.nth env abv in
+      let[@warning "-partial-match"] _, (SatVar atom) = List.find (fun (n, _sv) -> n = abn) env in
       F.make_not (F.make_atom atom)
   | Righto (_, _) ->
       invalid_arg "Righto can only be applied to Sum (Unit, Unit) in SAT"
-  | Pairo ((abv, _), (av, _), (bv, _)) ->
-      let[@warning "-partial-match"] (SatPair (absva, absvd)) =
-        List.nth env abv
+  | Pairo ((abn, _), (an, _), (bn, _)) ->
+      let[@warning "-partial-match"] _, (SatPair (absva, absvd)) =
+        List.find (fun (n, _sv) -> n = abn) env
       in
-      let asv = List.nth env av in
-      let bsv = List.nth env bv in
+      let _, asv = List.find (fun (n, _sv) -> n = an) env in
+      let _, bsv = List.find (fun (n, _sv) -> n = bn) env in
       F.make_and [ unify_satvars absva asv; unify_satvars absvd bsv ]
   | Factor x -> if x then F.f_true else F.f_false
 
@@ -130,14 +139,14 @@ let sat_eval_sk_prgm (gas : int) (p : bool sk_prgm) (name : string) =
   let comp_p = Bitstring_sk.compile_sk_prgm p in
   let rel_to_convert = List.find (fun r -> r.name = name) comp_p in
   let rel_unrolled = unroll_recursions rel_to_convert.body comp_p gas in
-  let sat_args = List.map satvar_of_adt rel_to_convert.args in
+  let sat_args = List.map named_satvar_of_var rel_to_convert.args in
   let rel_tseitin = sat_of_sk rel_unrolled sat_args in
   let prgm_cnf = F.make_cnf rel_tseitin in
   let solver = Sat.create () in
   Sat.assume solver prgm_cnf ();
-  let comp_sols = sat_eval_sk_prgm_help solver sat_args [] in
+  let comp_sols = sat_eval_sk_prgm_help solver (List.map snd sat_args) [] in
   let decomp_sols =
-    List.map (List.map2 (Fun.flip Bitstring_sk.decompile_adv) rel_orig.args) comp_sols
+    List.map (List.map2 (Fun.flip Bitstring_sk.decompile_adv) (List.map snd rel_orig.args)) comp_sols
   in
   List.map (fun x -> (true, x)) decomp_sols
 
