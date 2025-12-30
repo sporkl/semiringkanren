@@ -18,7 +18,7 @@
  (modules test_array_sk_add_mul)
  (libraries semiringkanren semiringkanren_examples))
 
-; (test
-;   (name test_sat_sk)
-;   (modules test_sat_sk)
-;   (libraries semiringkanren semiringkanren_examples))
+(test
+  (name test_sat_sk)
+  (modules test_sat_sk)
+  (libraries semiringkanren semiringkanren_examples))

@@ -16,7 +16,8 @@ module Make (SA : Semiring_array.S) = struct
   let ones shp = SA.init shp (Fun.const SA.one)
 
   (* corresponding tensor shape of a list of adSA *)
-  let shape_of_env env = Array.of_list @@ List.map (fun x -> Sk.adt_size (snd x)) env
+  let shape_of_env env =
+    Array.of_list @@ List.map (fun x -> Sk.adt_size (snd x)) env
 
   (* like kronecker product, but tensor-shaped *)
   let tensor_prod (a : SA.arr) (b : SA.arr) : SA.arr =
@@ -51,6 +52,73 @@ module Make (SA : Semiring_array.S) = struct
 
   (* EVALUATION *)
 
+  let rec adv_of_arr_idx (n : int) (t : adt) : adv =
+    match t with
+    | Unit -> Sole
+    | Sum (lt, rt) ->
+        let lts = adt_size lt in
+        if n < lts then Left (adv_of_arr_idx n lt)
+        else Right (adv_of_arr_idx (n - lts) rt)
+    | Prod (lt, rt) ->
+        let rts = adt_size rt in
+        let ln = n / rts in
+        let rn = n mod rts in
+        Pair (adv_of_arr_idx ln lt, adv_of_arr_idx rn rt)
+
+  let rec advs_eq_at_env_idx (a : adv) (b : adv) (env : var list)
+      (idx : int array) : bool =
+    (* recurse down advs, reifying vars into concrete vals using idx *)
+    match (a, b) with
+    (* easy base cases *)
+    | Sole, Sole -> true
+    | Left x, Left y -> advs_eq_at_env_idx x y env idx
+    | Right x, Right y -> advs_eq_at_env_idx x y env idx
+    | Pair (xl, xr), Pair (yl, yr) ->
+        advs_eq_at_env_idx xl yl env idx && advs_eq_at_env_idx xr yr env idx
+    | Var x, Var y when x = y -> true
+    (* unifying var with something else *)
+    | Var (_x, Unit), Sole -> true
+    | Var (x, Sum (lt, rt)), Left l ->
+        let xt = Sum (lt, rt) in
+        let x_idx =
+          Option.get (List.find_index (fun var -> var = (x, xt)) env)
+        in
+        let x_val = adv_of_arr_idx idx.(x_idx) xt in
+        advs_eq_at_env_idx x_val (Left l) env idx
+    | Var (x, Sum (lt, rt)), Right r ->
+        let xt = Sum (lt, rt) in
+        let x_idx =
+          Option.get (List.find_index (fun var -> var = (x, xt)) env)
+        in
+        let x_val = adv_of_arr_idx idx.(x_idx) xt in
+        advs_eq_at_env_idx x_val (Right r) env idx
+    | Var (x, Prod (lt, rt)), Pair (l, r) ->
+        let xt = Prod (lt, rt) in
+        let x_idx =
+          Option.get (List.find_index (fun var -> var = (x, xt)) env)
+        in
+        let x_val = adv_of_arr_idx idx.(x_idx) xt in
+        advs_eq_at_env_idx x_val (Pair (l, r)) env idx
+    | Var (x, xt), Var (y, yt) when xt = yt ->
+        let x_idx =
+          Option.get (List.find_index (fun var -> var = (x, xt)) env)
+        in
+        let x_val = adv_of_arr_idx idx.(x_idx) xt in
+        let y_idx =
+          Option.get (List.find_index (fun var -> var = (y, yt)) env)
+        in
+        let y_val = adv_of_arr_idx idx.(y_idx) yt in
+        advs_eq_at_env_idx x_val y_val env idx
+    | x, Var y ->
+        (* swap args so don't need to duplicate cases *)
+        advs_eq_at_env_idx (Var y) x env idx
+    | _ -> false (* otherwise, false *)
+
+  let unify_advs (a : adv) (b : adv) (env : var list) ?(zero = SA.zero)
+      ?(one = SA.one) () =
+    SA.init (shape_of_env env) (fun idx ->
+        if advs_eq_at_env_idx a b env idx then one else zero)
+
   (* evaluate a sk expression by turn into a tensor *)
   let rec eval_sk (exp : sk) (env : var list) (rels : comp_rel list) : SA.arr =
     match exp with
@@ -75,60 +143,36 @@ module Make (SA : Semiring_array.S) = struct
         (* find the rel *)
         let rel = List.find (fun r -> r.name = name) rels in
         (* new names for rel inner args *)
-        let rel_args = List.map (fun (_argn, argt) -> (gensym ~s:"arg" (), argt)) rel.args in
+        let rel_args =
+          List.map (fun (_argn, argt) -> (gensym ~s:"arg" (), argt)) rel.args
+        in
         (* add the inner args to the environment *)
         let args_and_env = rel_args @ env in
         (* unify the internal rel args and the variables they're called with *)
         let unify_args_tensor =
           eval_sk
-            (conj (List.map2 (fun arg var -> Eqo (arg, var)) rel_args args))
-            args_and_env
-            rels
+            (conj
+               (List.map2 (fun arg var -> Eqo (Var arg, Var var)) rel_args args))
+            args_and_env rels
         in
         (* expand the called rel tensor to fit the current env *)
-        let expanded_rel_tensor = tensor_prod rel.body (ones (shape_of_env env)) in
+        let expanded_rel_tensor =
+          tensor_prod rel.body (ones (shape_of_env env))
+        in
         (* construct the full tensor with everything properly unified and computed *)
-        let unified_computed_tensor = SA.mul unify_args_tensor expanded_rel_tensor in
+        let unified_computed_tensor =
+          SA.mul unify_args_tensor expanded_rel_tensor
+        in
         (* sum over the called rel args *)
-        List.fold_left (fun res_tensor _ -> SA.sum 0 res_tensor) unified_computed_tensor args  
+        List.fold_left
+          (fun res_tensor _ -> SA.sum 0 res_tensor)
+          unified_computed_tensor args
     | Eqo (a, b) ->
         (* unify a and b *)
-        let ai = Option.get (List.find_index ((=) a) env) in
-        let bi = Option.get (List.find_index ((=) b) env) in
-        SA.init (shape_of_env env) (fun idx ->
-            if idx.(ai) = idx.(bi) then SA.one else SA.zero)
+        unify_advs a b env ()
     | Neqo (a, b) ->
-        (* deunify a and b *)
-        let ai = Option.get (List.find_index ((=) a) env) in
-        let bi = Option.get (List.find_index ((=) b) env) in
-        SA.init (shape_of_env env) (fun idx ->
-            if idx.(ai) = idx.(bi) then SA.zero else SA.one)
-    | Soleo (_n, _t) ->
-        (* same as succeed, b/c guaranteed by "typechecking"*)
-        ones (shape_of_env env)
-    | Lefto (ab, a) ->
-        (* check that left side matches *)
-        let abi = Option.get (List.find_index ((=) ab) env) in
-        let ai = Option.get (List.find_index ((=) a) env) in
-        SA.init (shape_of_env env) (fun idx ->
-            if idx.(abi) = idx.(ai) then SA.one else SA.zero)
-    | Righto (ab, b) ->
-        (* check that right side matches *)
-        let[@warning "-8"] _, Sum (at, _bt) = ab in
-        let abi = Option.get (List.find_index ((=) ab) env) in
-        let bi = Option.get (List.find_index ((=) b) env) in
-        let sa = adt_size at in
-        SA.init (shape_of_env env) (fun idx ->
-            if idx.(abi) = sa + idx.(bi) then SA.one else SA.zero)
-    | Pairo (ab, a, b) ->
-        (* check that a and b match with ab *)
-        let abi = Option.get (List.find_index ((=) ab) env) in
-        let ai = Option.get (List.find_index ((=) a) env) in
-        let bi = Option.get (List.find_index ((=) b) env) in
-        let _, bt = b in
-        let sb = adt_size bt in
-        SA.init (shape_of_env env) (fun idx ->
-            if idx.(abi) = (idx.(ai) * sb) + idx.(bi) then SA.one else SA.zero)
+        (* deunify a and b; like unification but with succeed/fail values swapped *)
+        unify_advs a b env ~zero:SA.one ~one:SA.zero ()
     | Factor w -> SA.(smul w (ones (shape_of_env env)))
 
   let eval_rel (r : rel) (rels : comp_rel list) : comp_rel =
@@ -139,19 +183,6 @@ module Make (SA : Semiring_array.S) = struct
     (* print_endline "----------------------------"; *)
     (* List.iter (fun r -> print_endline r.name; SA.print r.body; print_endline "") comp; *)
     if comp = prev_comp then comp else eval_sk_prgm_help prgm comp
-
-  let rec adv_of_arr_index (n : int) (t : adt) : adv =
-    match t with
-    | Unit -> Sole
-    | Sum (lt, rt) ->
-        let lts = adt_size lt in
-        if n < lts then Left (adv_of_arr_index n lt)
-        else Right (adv_of_arr_index (n - lts) rt)
-    | Prod (lt, rt) ->
-        let rts = adt_size rt in
-        let ln = n / rts in
-        let rn = n mod rts in
-        Pair (adv_of_arr_index ln lt, adv_of_arr_index rn rt)
 
   let rec fold_array_range (f : 'acc -> int array -> 'acc) (acc : 'acc)
       (range : int array) : 'acc =
@@ -177,7 +208,11 @@ module Make (SA : Semiring_array.S) = struct
       (fun acc idx ->
         let w = SA.get idx cr.body in
         if w = SA.zero then acc
-        else (w, List.map2 adv_of_arr_index (Array.to_list idx) (List.map snd cr.args)) :: acc)
+        else
+          ( w,
+            List.map2 adv_of_arr_idx (Array.to_list idx) (List.map snd cr.args)
+          )
+          :: acc)
       [] (SA.shape cr.body)
 
   let eval_sk_prgm (prgm : rel list) : comp_rel list =
