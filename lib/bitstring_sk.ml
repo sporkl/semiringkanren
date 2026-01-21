@@ -7,94 +7,201 @@ let rec compile_adt (t : adt) : adt =
   | Sum (x, y) ->
       let xc = compile_adt x in
       let yc = compile_adt y in
-      let c = if adt_size xc > adt_size yc then xc else yc in
       (* find bigger type *)
-      Prod (bool_adt, c)
+      let c = if adt_size xc > adt_size yc then xc else yc in
       (* put a tag in front of it *)
+      Prod (bool_adt, c)
   | Prod (x, y) -> Prod (compile_adt x, compile_adt y)
 
-let rec compile_adv_help (v : adv) (ct : adt) =
-  match (v, ct) with
+let rec adt_values (t : adt) : adv list =
+  match t with
+  | Unit -> [Sole]
+  | Sum (a, b) -> 
+      let a_vals = List.map (fun x -> Left x) (adt_values a) in
+      let b_vals = List.map (fun x -> Right x) (adt_values b) in
+      a_vals @ b_vals
+  | Prod (a, b) ->
+      List.flatten (List.map (fun x -> List.map (fun y -> Pair (x, y)) (adt_values b)) (adt_values a))
+
+(* takes a compiled adv without variables, and returns a list of the boolean values in order *)
+let rec extract_nonvar_compiled_adv_bools (v : adv) : bool list =
+  match v with
+  | Sole -> []
+  | Left Sole -> [false]
+  | Right Sole -> [true]
+  | Pair (x, y) -> (extract_nonvar_compiled_adv_bools x) @ (extract_nonvar_compiled_adv_bools y)
+  | Var _ -> invalid_arg "adv must not contain a variable!"
+  | Left _ | Right _ -> invalid_arg "adv must be compiled!"
+
+(* takes a list of boolean values, and a compiled adt, and fits the bool into the adt (unused parts become false). returns adv and list of remaining bools *)
+let rec coerce_nonvar_compiled_adv_help (bs : bool list) (t : adt) : adv * bool list =
+  match t, bs with
+  | Unit, _ -> Sole, bs
+  | Sum (Unit, Unit), false :: rest_bs -> Left Sole, rest_bs
+  | Sum (Unit, Unit), true :: rest_bs -> Right Sole, rest_bs
+  | Sum (Unit, Unit), [] -> Left Sole, []
+  | Prod (xt, yt), _ ->
+      let coerce_x, bs1 = coerce_nonvar_compiled_adv_help bs xt in
+      let coerce_y, bs2 = coerce_nonvar_compiled_adv_help bs1 yt in
+      Pair (coerce_x, coerce_y), bs2
+  | Sum (_, _), _ -> invalid_arg "adt must be compiled!"
+
+(* takes a compiled adv without variables, and a compiled adt, and coerces the val unto the type *)
+(* assumes |t| >= |v|, but if |v| > |t| then I _think_ it should decoerce (ignores bools not in original type) *)
+let coerce_nonvar_compiled_adv (v : adv) (t : adt) : adv =
+  let bools = extract_nonvar_compiled_adv_bools v in
+  fst (coerce_nonvar_compiled_adv_help bools t)
+
+(* takes a nonvar adv, and it's type, and returns a compiled nonvar adv corresponding to the compiled type *)
+let rec compile_nonvar_adv (v : adv) (t : adt) : adv =
+  match v, t with
   | Sole, Unit -> Sole
-  | Sole, Sum (Unit, Unit) -> Left Sole
-  | Sole, Prod (a, d) -> Pair (compile_adv_help Sole a, compile_adv_help Sole d)
   | Left Sole, Sum (Unit, Unit) -> Left Sole
   | Right Sole, Sum (Unit, Unit) -> Right Sole
-  | Left lv, Prod (Sum (Unit, Unit), rt) ->
-      Pair (Left Sole, compile_adv_help lv rt)
-  | Right rv, Prod (Sum (Unit, Unit), rt) ->
-      Pair (Right Sole, compile_adv_help rv rt)
-  | Pair (lv, rv), Prod (lt, rt) ->
-      Pair (compile_adv_help lv lt, compile_adv_help rv rt)
-  | Var (v, _vt), _ -> Var (v, ct) (* is this right? *)
-  | _ ->
-      invalid_arg "Either value and type don't match, or invalid compiled type"
+  | Left x, Sum (xt, _yt) ->
+      let comp_x = compile_nonvar_adv x xt in
+      let[@warning "-8"] Prod (_tag_t, payload_t) = compile_adt t in
+      let coerce_x = coerce_nonvar_compiled_adv comp_x payload_t in
+      Pair (Left Sole, coerce_x)
+  | Right y, Sum (_xt, yt) -> 
+      let comp_y = compile_nonvar_adv y yt in
+      let[@warning "-8"] Prod (_tag_t, payload_t) = compile_adt t in
+      let coerce_y = coerce_nonvar_compiled_adv comp_y payload_t in
+      Pair (Right Sole, coerce_y)
+  | Pair (x, y), Prod (xt, yt) -> Pair (compile_nonvar_adv x xt, compile_nonvar_adv y yt)
+  | Var _, _ -> invalid_arg "adv must not contain var!"
+  | _ -> invalid_arg "adv and adt do not match!"
 
-let compile_adv v t = compile_adv_help v (compile_adt t)
-
-(* takes compiled adv and pre-compilation type *)
-let rec decompile_adv (v : adv) (t : adt) : adv =
-  match (v, t) with
-  | _, Unit -> Sole
+(* takes a compiled adv, it's decompiled target type, and reconstructs adv of orig type *)
+let rec decompile_compiled_nonvar_adv (v : adv) (t : adt) : adv =
+  match v, t with
+  | Sole, Unit -> Sole
   | Left Sole, Sum (Unit, Unit) -> Left Sole
   | Right Sole, Sum (Unit, Unit) -> Right Sole
-  | Pair (Left Sole, d), Sum (at, _dt) -> Left (decompile_adv d at)
-  | Pair (Right Sole, d), Sum (_at, dt) -> Right (decompile_adv d dt)
-  | Pair (a, d), Prod (at, dt) -> Pair (decompile_adv a at, decompile_adv d dt)
-  | _ -> invalid_arg "decompile_adv: something went wrong"
+  | Pair (Left Sole, payload_x), Sum (xt, _yt) ->
+      (* does this approach work? mostly worred about decoerce_x *)
+      let comp_xt = compile_adt xt in
+      let decoerce_x = coerce_nonvar_compiled_adv payload_x comp_xt in
+      Left (decompile_compiled_nonvar_adv decoerce_x xt)
+  | Pair (Right Sole, payload_y), Sum (_xt, yt) ->
+      (* does this approach work? mostly worred about decoerce_y *)
+      let comp_yt = compile_adt yt in
+      let decoerce_y = coerce_nonvar_compiled_adv payload_y comp_yt in
+      Right (decompile_compiled_nonvar_adv decoerce_y yt)
+  | Pair (x, y), Prod (xt, yt) ->
+      Pair (decompile_compiled_nonvar_adv x xt, decompile_compiled_nonvar_adv y yt)
+  | Var _, _ -> invalid_arg "adv must not contain var!"
+  | _ -> invalid_arg "compiled adv and adt do not match!"
 
-(* variable (of compiled type) and original type, ensures only inhabits valid values *)
-let rec enforce_var_type (v : var) (ot : adt) =
-  let _, vt = v in
-  match (vt, ot) with
+(* takes a var (string * adt), and returns an sk that enforces valid values for compiled var *)
+let rec enforce_var_type (v : var) : 'elt sk =
+  let vn, vt = v in
+  let comp_vt = compile_adt vt in
+  match vt, comp_vt with
   | Unit, Unit -> Succeed
   | Sum (Unit, Unit), Sum (Unit, Unit) -> Succeed
-  | Sum (Unit, Unit), Unit -> trueo (Var v)
-  | Prod (Sum (Unit, Unit), wt), Sum (at, bt) ->
-      let tag = (gensym ~s:"tag" (), bool_adt) in
-      let w = (gensym ~s:"w" (), wt) in
-      Fresh
-        ( tag,
-          Fresh
-            ( w,
-              Conj
-                ( pairo (Var v) (Var tag) (Var w),
-                  Disj
-                    ( Conj (trueo (Var tag), enforce_var_type w at),
-                      Conj (falseo (Var tag), enforce_var_type w bt) ) ) ) )
-  | Prod (xt, yt), Unit ->
-      let x = (gensym ~s:"x" (), xt) in
-      let y = (gensym ~s:"y" (), yt) in
-      Fresh
-        ( x,
-          Fresh
-            ( y,
-              Conj
-                ( pairo (Var v) (Var x) (Var y),
-                  Conj (enforce_var_type x Unit, enforce_var_type y Unit) ) ) )
-  | Prod (xt, yt), Prod (at, bt) ->
-      let x = (gensym ~s:"x" (), xt) in
-      let y = (gensym ~s:"y" (), yt) in
-      Fresh
-        ( x,
-          Fresh
-            ( y,
-              Conj
-                ( pairo (Var v) (Var x) (Var y),
-                  Conj (enforce_var_type x at, enforce_var_type y bt) ) ) )
-  | _ -> invalid_arg "Var has improperly compiled type!"
+  | Sum (_xt, _yt), Prod (_tag_t, _payload_t) ->
+      (* this could probably be more optimal when xt or yt contain a prod *)
+      let vals = adt_values vt in
+      let vals_comp = List.map (fun x -> compile_nonvar_adv x vt) vals in
+      disj (List.map (fun x -> Eqo (Var (vn, comp_vt), x)) vals_comp)
+  | Prod (xt, yt), Prod (comp_xt, comp_yt) ->
+      let xn = gensym ~s:"evt_x" () in
+      let yn = gensym ~s:"evt_y" () in
+      Fresh ((xn, comp_xt),
+        Fresh ((yn, comp_yt),
+          Conj (
+            Eqo (Var (vn, comp_vt), Pair (Var (xn, comp_xt), Var (yn, comp_yt))),
+            Conj (enforce_var_type (xn, xt), enforce_var_type (yn, yt)))))
+  | _ -> failwith "Somehow variable type and compiled type are not compatible?"
 
-let rec count_adt_bools (t : adt) : int =
+(* takes a (compiled) adt and a list of boolean vars, and creates an adv using the bool vars matching the type *)
+let rec bool_var_adv_of_comp_adt (t : adt) (bs : var list) : adv * var list =
+  match t with
+  | Unit -> Sole, bs
+  | Sum (Unit, Unit) -> Var (List.hd bs), (List.tl bs)
+  | Sum _ -> invalid_arg "adt must be compiled!"
+  | Prod (xt, yt) ->
+      let x, bs1 = bool_var_adv_of_comp_adt xt bs in
+      let y, bs2 = bool_var_adv_of_comp_adt yt bs1 in
+      Pair (x, y), bs2
+
+(* takes an adv and a list of bools, and unifies bools within the adv with the list of bools, in depth-first left->right order *)
+let rec unify_bool_vars (value : adv) (bool_vars : var list) : 'elt sk * var list =
+  match value, bool_vars with
+  | _, [] -> Succeed, []
+  | Sole, bs -> Succeed, bs
+  | Left Sole, b :: bs -> falseo (Var b), bs
+  | Right Sole, b :: bs -> trueo (Var b), bs
+  | Left _, _ -> invalid_arg "adv must be compiled!"
+  | Right _, _ -> invalid_arg "adv must be compiled!"
+  | Pair (x, y), bs ->
+      let unify_bools_x, bs1 = unify_bool_vars x bs in
+      let unify_bools_y, bs2 = unify_bool_vars y bs1 in
+      Conj (unify_bools_x, unify_bools_y), bs2
+  | Var (vn, vt), bs ->
+      let bool_var_adv, bs1 = bool_var_adv_of_comp_adt vt bs in
+      Eqo (Var (vn, vt), bool_var_adv), bs1
+
+(* counts the number of boolean vals held by a compiled adt *)
+let rec count_comp_adt_bools (t : adt) : int =
   match t with
   | Unit -> 0
   | Sum (Unit, Unit) -> 1
-  | Prod (at, bt) -> count_adt_bools at + count_adt_bools bt
-  | _ -> invalid_arg "passed type must be compiled"
+  | Sum _ -> invalid_arg "adt must be compiled!"
+  | Prod (xt, yt) -> (count_comp_adt_bools xt) + (count_comp_adt_bools yt)
 
-(* assumes both source and target are (potentially different) compiled versions *)
-(* generates code so that they both hold the same value *)
-let coerced_eqo (_a : adv) (_b : adv) = assert false (* TODO: reimplement *)
-let coerced_neqo (_a : adv) (_b : adv) = assert false (* TODO: implement *)
+(* counts the number of boolean vals held by a compiled adv *)
+let rec count_comp_adv_bools (v : adv) : int =
+  match v with
+  | Sole -> 0
+  | Left Sole -> 1
+  | Right Sole -> 1
+  | Left _ -> invalid_arg "adv must be compiled!"
+  | Right _ -> invalid_arg "adv must be compiled!"
+  | Pair (x, y) -> (count_comp_adv_bools x) + (count_comp_adv_bools y)
+  | Var (_vn, vt) -> count_comp_adt_bools vt
+
+(* takes two (compiled) advs of (potentially) different shapes, generates code to coerces them to hold isomorphic values *)
+let coerce_eqo (x : adv) (y : adv) : 'elt sk =
+  (* might be possible to use min with smarter bool_var_adv_of_comp_adt *)
+  let num_bools = max (count_comp_adv_bools x) (count_comp_adv_bools y) in
+  let bool_vars = List.init num_bools (fun _ -> gensym ~s:"bool" (), bool_adt) in
+  let unify_bools_x, _ = unify_bool_vars x bool_vars in
+  let unify_bools_y, _ = unify_bool_vars y bool_vars in
+  create_freshes bool_vars (Conj (unify_bools_x, unify_bools_y))
+
+(* gens code to compile adv v of (uncompiled) type vt and puts result in outvar (compiled type) *)
+let rec gen_compile_adv (v : adv) (vt : adt) (outvar : var) : 'elt sk =
+  match v, vt with
+  | Sole, Unit -> Eqo (Var outvar, Sole)
+  | Left Sole, Sum (Unit, Unit) -> Eqo (Var outvar, Left Sole)
+  | Right Sole, Sum (Unit, Unit) -> Eqo (Var outvar, Right Sole)
+  | Left x, Sum (xt, _yt) ->
+      let comp_x = gensym ~s:"x" (), compile_adt xt in
+      Fresh (comp_x,
+        Conj (
+          gen_compile_adv x xt comp_x,
+          coerce_eqo (Pair (Left Sole, Var comp_x)) (Var outvar)))
+  | Right y, Sum (_xt, yt) -> 
+      let comp_y = gensym ~s:"y" (), compile_adt yt in
+      Fresh (comp_y,
+        Conj (
+          gen_compile_adv y yt comp_y,
+          coerce_eqo (Pair (Right Sole, Var comp_y)) (Var outvar)))
+  | Pair (x, y), Prod (xt, yt) ->
+      let comp_x = gensym ~s:"x" (), compile_adt xt in
+      let comp_y = gensym ~s:"y" (), compile_adt yt in
+      Fresh (comp_x,
+        Fresh (comp_y,
+          Conj (
+            Conj (
+              gen_compile_adv x xt comp_x,
+              gen_compile_adv y yt comp_y ),
+            Eqo (Var outvar, Pair (Var comp_x, Var comp_y)))))
+  | Var (xn, xt), _ ->
+      Eqo (Var outvar, Var (xn, compile_adt xt))
+  | _ -> invalid_arg "adv and adt do not match!"
 
 (* compiles an eqo so that only variables on the left, and only left sole/right sole/satvar-compatible on the right *)
 let rec compile_eqo (a : adv) (b : adv) : 'elt sk =
@@ -108,48 +215,12 @@ let rec compile_eqo (a : adv) (b : adv) : 'elt sk =
       let ct = compile_adt xt in
       Eqo (Var (x, ct), Var (y, ct))
   (* cases involving one var *)
-  | Var (_v, Unit), Sole -> Succeed
-  | Var (v, Sum (lvt, rvt)), Left y ->
-      (* compile the variable type *)
-      let vt = Sum (lvt, rvt) in
-      let ct = compile_adt vt in
-      (* extract the body type *)
-      let[@warning "-8"] (Prod (_, cbt)) = ct in
-      let tag = (gensym ~s:"tag" (), bool_adt) in
-      let b = (gensym ~s:"b" (), cbt) in
-      let cy = compile_adv y cbt in
-      Fresh
-        ( tag,
-          Fresh
-            ( b,
-              Conj
-                ( pairo (Var (v, ct)) (Var tag) (Var b),
-                  Conj (falseo (Var tag), coerced_eqo (Var b) cy) ) ) )
-  | Var (v, Sum (lvt, rvt)), Right y ->
-      (* compile the variable type *)
-      let vt = Sum (lvt, rvt) in
-      let ct = compile_adt vt in
-      (* extract the body type *)
-      let[@warning "-8"] (Prod (_, cbt)) = ct in
-      let tag = (gensym ~s:"tag" (), bool_adt) in
-      let b = (gensym ~s:"b" (), cbt) in
-      let cy = compile_adv y cbt in
-      Fresh
-        ( tag,
-          Fresh
-            ( b,
-              Conj
-                ( pairo (Var (v, ct)) (Var tag) (Var b),
-                  Conj (trueo (Var tag), coerced_eqo (Var b) cy) ) ) )
-  | Var (v, Prod (lvt, rvt)), Pair (l, r) ->
-      (* compile the variable type *)
-      let vt = Prod (lvt, rvt) in
-      let cvt = compile_adt vt in
-      let[@warning "-8"] (Prod (clvt, crvt)) = cvt in
-      pairo (Var (v, cvt)) (compile_adv l clvt) (compile_adv r crvt)
-  | Var _, _ -> invalid_arg "types do not match up!"
-  | x, Var y ->
-      compile_eqo (Var y) x (* swap args so don't need to repeat cases *)
+  | Var (x, xt), y ->
+      let comp_xt = compile_adt xt in
+      gen_compile_adv y xt (x, comp_xt)
+  | x, Var (y, yt) ->
+      let comp_yt = compile_adt yt in
+      gen_compile_adv x yt (y, comp_yt)
   | _ -> Fail
 
 (* compiles an eqo so that only variables on the left, and only left sole/right sole/satvar-compatible on the right *)
@@ -165,48 +236,20 @@ let rec compile_neqo (a : adv) (b : adv) : 'elt sk =
       let ct = compile_adt xt in
       Neqo (Var (x, ct), Var (y, ct))
   (* cases involving one var *)
-  | Var (_v, Unit), Sole -> Fail
-  | Var (v, Sum (lvt, rvt)), Left y ->
-      (* compile the variable type *)
-      let vt = Sum (lvt, rvt) in
-      let ct = compile_adt vt in
-      (* extract the body type *)
-      let[@warning "-8"] (Prod (_, cbt)) = ct in
-      let tag = (gensym ~s:"tag" (), bool_adt) in
-      let b = (gensym ~s:"b" (), cbt) in
-      let cy = compile_adv y cbt in
-      Fresh
-        ( tag,
-          Fresh
-            ( b,
-              Conj
-                ( pairo (Var (v, ct)) (Var tag) (Var b),
-                  Disj (trueo (Var tag), coerced_neqo (Var b) cy) ) ) )
-  | Var (v, Sum (lvt, rvt)), Right y ->
-      (* compile the variable type *)
-      let vt = Sum (lvt, rvt) in
-      let ct = compile_adt vt in
-      (* extract the body type *)
-      let[@warning "-8"] (Prod (_, cbt)) = ct in
-      let tag = (gensym ~s:"tag" (), bool_adt) in
-      let b = (gensym ~s:"b" (), cbt) in
-      let cy = compile_adv y cbt in
-      Fresh
-        ( tag,
-          Fresh
-            ( b,
-              Conj
-                ( pairo (Var (v, ct)) (Var tag) (Var b),
-                  Disj (falseo (Var tag), coerced_neqo (Var b) cy) ) ) )
-  | Var (v, Prod (lvt, rvt)), Pair (l, r) ->
-      (* compile the variable type *)
-      let vt = Prod (lvt, rvt) in
-      let cvt = compile_adt vt in
-      let[@warning "-8"] (Prod (clvt, crvt)) = cvt in
-      Neqo (Var (v, cvt), Pair (compile_adv l clvt, compile_adv r crvt))
-  | Var _, _ -> invalid_arg "types do not match up!"
-  | x, Var y ->
-      compile_neqo (Var y) x (* swap args so don't need to repeat cases *)
+  | Var (x, xt), y ->
+      let comp_xt = compile_adt xt in
+      let comp_y = gensym ~s:"cy" (), comp_xt in
+      Fresh (comp_y,
+        Conj (
+          gen_compile_adv y xt comp_y,
+          Neqo (Var (x, comp_xt), Var comp_y)))
+  | x, Var (y, yt) ->
+      let comp_yt = compile_adt yt in
+      let comp_x = gensym ~s:"cx" (), comp_yt in
+      Fresh (comp_x,
+        Conj (
+          gen_compile_adv x yt comp_x,
+          Neqo (Var (y, comp_yt), Var comp_x)))
   | _ -> Succeed
 
 let rec compile_sk (e : 'elt sk) : 'elt sk =
@@ -216,16 +259,16 @@ let rec compile_sk (e : 'elt sk) : 'elt sk =
   | Conj (a, b) -> Conj (compile_sk a, compile_sk b)
   | Disj (a, b) -> Disj (compile_sk a, compile_sk b)
   | Fresh ((var, t), exp) ->
-      let v = (var, compile_adt t) in
-      Fresh (v, Conj (enforce_var_type v t, compile_sk exp))
+      let comp_t = compile_adt t in
+      Fresh ((var, comp_t), Conj (enforce_var_type (var, t), compile_sk exp))
   | Rel (name, args) ->
       Rel (name, List.map (fun (v, vt) -> (v, compile_adt vt)) args)
   | Eqo (a, b) -> compile_eqo a b
   | Neqo (a, b) -> compile_neqo a b
   | Factor x -> Factor x
 
-let enforce_arg_types (args : var list) (ots : adt list) : 'elt sk =
-  let enforce_exps = List.map2 enforce_var_type args ots in
+let enforce_arg_types (args : var list) : 'elt sk =
+  let enforce_exps = List.map enforce_var_type args in
   conj enforce_exps
 
 let compile_rel (r : 'elt rel) : 'elt rel =
@@ -234,7 +277,7 @@ let compile_rel (r : 'elt rel) : 'elt rel =
     name = r.name;
     args = cargs;
     body =
-      Conj (enforce_arg_types cargs (List.map snd r.args), compile_sk r.body);
+      Conj (enforce_arg_types r.args, compile_sk r.body);
   }
 
 let compile_sk_prgm (p : 'elt sk_prgm) : 'elt sk_prgm = List.map compile_rel p

@@ -29,10 +29,10 @@ type 'elt sk_prgm = 'elt rel list
 
 (* generate a new variable symbol *)
 let gensym =
-  let count = ref 0 in
+  let count = Atomic.make 0 in
   fun ?(s = "gensym") () ->
-    incr count;
-    "_" ^ s ^ string_of_int !count
+    let c = Atomic.fetch_and_add count 1 in
+    "_" ^ s ^ string_of_int c
 
 (* fundamental constructors *)
 let lefto ab a = Eqo (ab, Left a)
@@ -93,6 +93,15 @@ let rec adt_size (t : adt) : int =
   | Unit -> 1
   | Sum (x, y) -> adt_size x + adt_size y
   | Prod (x, y) -> adt_size x * adt_size y
+
+(* size of an adv *)
+let rec adv_size (v : adv) : int =
+  match v with
+  | Sole -> 1
+  | Left a -> adv_size a
+  | Right b -> adv_size b
+  | Pair (a, b) -> (adv_size a) * (adv_size b)
+  | Var (_x, xt) -> adt_size xt
 
 (* check that an adv inhabits a given type *)
 let rec adv_has_type (v : adv) (t : adt) : bool =

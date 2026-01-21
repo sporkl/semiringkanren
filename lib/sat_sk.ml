@@ -191,8 +191,7 @@ let rec sat_eval_sk_prgm_help solver sat_args solutions =
 
 let sat_eval_sk_prgm (gas : int) (p : bool sk_prgm) (name : string) =
   let rel_orig = List.find (fun r -> r.name = name) p in
-  (* let comp_p = Bitstring_sk.compile_sk_prgm p in *)
-  let comp_p = p in (* TODO: fix Bitstring_sk and reenable above line *)
+  let comp_p = Bitstring_sk.compile_sk_prgm p in
   let rel_to_convert = List.find (fun r -> r.name = name) comp_p in
   let rel_unrolled = unroll_recursions rel_to_convert.body comp_p gas in
   let sat_args = List.map named_satadv_of_var rel_to_convert.args in
@@ -204,14 +203,10 @@ let sat_eval_sk_prgm (gas : int) (p : bool sk_prgm) (name : string) =
   let decomp_sols =
     List.map
       (List.map2
-         (Fun.flip Bitstring_sk.decompile_adv)
+         (Fun.flip Bitstring_sk.decompile_compiled_nonvar_adv)
          (List.map snd rel_orig.args))
       comp_sols
   in
   List.map (fun x -> (true, x)) decomp_sols
-
-(* match Sat.solve solver with *)
-(* | Unsat _ -> None *)
-(* | Sat r -> Some (List.map (reify_satvar r.eval) sat_args) *)
 
 let sat_eval_sk_prgm_maino gas p = sat_eval_sk_prgm gas p "maino"

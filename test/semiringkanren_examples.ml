@@ -609,17 +609,8 @@ let ex_var_avoids_val_two =
 
 let ex_var_avoids_val_two_res = [ [ nat_adv 3 0 ]; [ nat_adv 3 1 ] ]
 
-(* let ex_var_has_val_zero_comp = Bitstring_sk.compile_sk_prgm ex_var_has_val_zero *)
-let ex_var_has_val_zero_comp_res = [ [ Pair (true_adv, true_adv) ] ]
-
-(* let ex_var_has_val_one_comp = Bitstring_sk.compile_sk_prgm ex_var_has_val_one *)
-let ex_var_has_val_one_comp_res = [ [ Pair (false_adv, true_adv) ] ]
-
-(* let ex_var_has_val_two_comp = Bitstring_sk.compile_sk_prgm ex_var_has_val_two *)
-let ex_var_has_val_two_comp_res = [ [ Pair (false_adv, false_adv) ] ]
-
-(* let ex_small_transitive_closure_comp = *)
-(*   Bitstring_sk.compile_sk_prgm ex_small_transitive_closure *)
+let ex_small_transitive_closure_comp =
+  Bitstring_sk.compile_sk_prgm ex_small_transitive_closure
 
 (* let ex_small_transitive_closure_ex = *)
 (*   [ *)
@@ -635,8 +626,8 @@ let ex_small_transitive_closure_comp_res =
     [ Pair (Left Sole, Left Sole); Pair (Right Sole, Right Sole) ];
   ]
 
-(* let ex_small_transitive_closure_loop_comp = *)
-(*   Bitstring_sk.compile_sk_prgm ex_small_transitive_closure_loop *)
+let ex_small_transitive_closure_loop_comp =
+  Bitstring_sk.compile_sk_prgm ex_small_transitive_closure_loop
 
 let ex_small_transitive_closure_loop_comp_res =
   [
@@ -662,34 +653,32 @@ let ex_neqo =
 
 let ex_neqo_res = [ [ true_adv; false_adv ]; [ false_adv; true_adv ] ]
 
-(* let ex_neqo_big = *)
-(*   Bitstring_sk.compile_sk_prgm *)
-(*     [ *)
-(*       { *)
-(*         name = "maino"; *)
-(*         args = [ ("x", nat_adt 4); ("y", nat_adt 4) ]; *)
-(*         body = Neqo (("x", nat_adt 4), ("y", nat_adt 4)); *)
-(*       }; *)
-(*     ] *)
+let ex_neqo_big =
+  Bitstring_sk.compile_sk_prgm
+    [
+      {
+        name = "maino";
+        args = [ ("x", nat_adt 4); ("y", nat_adt 4) ];
+        body = Neqo (Var ("x", nat_adt 4), Var ("y", nat_adt 4));
+      };
+    ]
 
-(* let ex_neqo_big_res = *)
-(*   [ *)
-(*     [ nat_adv 4 0; nat_adv 4 1 ]; *)
-(*     [ nat_adv 4 0; nat_adv 4 2 ]; *)
-(*     [ nat_adv 4 0; nat_adv 4 3 ]; *)
-(*     [ nat_adv 4 1; nat_adv 4 0 ]; *)
-(*     [ nat_adv 4 1; nat_adv 4 2 ]; *)
-(*     [ nat_adv 4 1; nat_adv 4 3 ]; *)
-(*     [ nat_adv 4 2; nat_adv 4 0 ]; *)
-(*     [ nat_adv 4 2; nat_adv 4 1 ]; *)
-(*     [ nat_adv 4 2; nat_adv 4 3 ]; *)
-(*     [ nat_adv 4 3; nat_adv 4 0 ]; *)
-(*     [ nat_adv 4 3; nat_adv 4 1 ]; *)
-(*     [ nat_adv 4 3; nat_adv 4 2 ]; *)
-(*   ] *)
-(*   |> List.map (List.map (fun x -> Bitstring_sk.compile_adv x (nat_adt 4))) *)
-
-(* TODO: add coerced_unify tests *)
+let ex_neqo_big_res =
+  [
+    [ nat_adv 4 0; nat_adv 4 1 ];
+    [ nat_adv 4 0; nat_adv 4 2 ];
+    [ nat_adv 4 0; nat_adv 4 3 ];
+    [ nat_adv 4 1; nat_adv 4 0 ];
+    [ nat_adv 4 1; nat_adv 4 2 ];
+    [ nat_adv 4 1; nat_adv 4 3 ];
+    [ nat_adv 4 2; nat_adv 4 0 ];
+    [ nat_adv 4 2; nat_adv 4 1 ];
+    [ nat_adv 4 2; nat_adv 4 3 ];
+    [ nat_adv 4 3; nat_adv 4 0 ];
+    [ nat_adv 4 3; nat_adv 4 1 ];
+    [ nat_adv 4 3; nat_adv 4 2 ];
+  ]
+  |> List.map (List.map (fun x -> Bitstring_sk.compile_nonvar_adv x (nat_adt 4)))
 
 let ex_sudoku_4x4 =
   [
@@ -886,22 +875,22 @@ let ex_sudoku_4x4 =
 
 let ex_sudoku_4x4_res_partial =
   [
-    nat_adv 3 4;
-    nat_adv 2 4;
-    nat_adv 0 4;
-    nat_adv 1 4;
-    nat_adv 0 4;
-    nat_adv 1 4;
-    nat_adv 2 4;
-    nat_adv 3 4;
-    nat_adv 2 4;
-    nat_adv 3 4;
-    nat_adv 1 4;
-    nat_adv 0 4;
-    nat_adv 1 4;
-    nat_adv 0 4;
-    nat_adv 3 4;
-    nat_adv 2 4;
+    nat_adv 4 3;
+    nat_adv 4 2;
+    nat_adv 4 0;
+    nat_adv 4 1;
+    nat_adv 4 0;
+    nat_adv 4 1;
+    nat_adv 4 2;
+    nat_adv 4 3;
+    nat_adv 4 2;
+    nat_adv 4 3;
+    nat_adv 4 1;
+    nat_adv 4 0;
+    nat_adv 4 1;
+    nat_adv 4 0;
+    nat_adv 4 3;
+    nat_adv 4 2;
   ]
 
 (* run tests *)
