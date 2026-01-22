@@ -36,7 +36,7 @@ let ex_trueo =
     {
       name = "maino";
       args = [ ("x", bool_adt) ];
-      body = Rel ("trueo", [ ("x", bool_adt) ]);
+      body = Rel ("trueo", [ Var ("x", bool_adt) ]);
     };
   ]
 
@@ -53,8 +53,8 @@ let ex_true_or_false =
       body =
         disj
           [
-            Rel ("trueo", [ ("x", bool_adt) ]);
-            Rel ("falseo", [ ("x", bool_adt) ]);
+            Rel ("trueo", [ Var ("x", bool_adt) ]);
+            Rel ("falseo", [ Var ("x", bool_adt) ]);
           ];
     };
   ]
@@ -72,8 +72,8 @@ let ex_true_and_false =
       body =
         conj
           [
-            Rel ("trueo", [ ("x", bool_adt) ]);
-            Rel ("falseo", [ ("x", bool_adt) ]);
+            Rel ("trueo", [ Var ("x", bool_adt) ]);
+            Rel ("falseo", [ Var ("x", bool_adt) ]);
           ]
     };
   ]
@@ -90,13 +90,13 @@ let noto =
         [
           conj
             [
-              Rel ("falseo", [ ("x", bool_adt) ]);
-              Rel ("trueo", [ ("y", bool_adt) ]);
+              Rel ("falseo", [ Var ("x", bool_adt) ]);
+              Rel ("trueo", [ Var ("y", bool_adt) ]);
             ];
           conj
             [
-              Rel ("trueo", [ ("x", bool_adt) ]);
-              Rel ("falseo", [ ("y", bool_adt) ]);
+              Rel ("trueo", [ Var ("x", bool_adt) ]);
+              Rel ("falseo", [ Var ("y", bool_adt) ]);
             ];
         ];
   }
@@ -111,13 +111,13 @@ let sameo =
         [
           conj
             [
-              Rel ("trueo", [ ("x", bool_adt) ]);
-              Rel ("trueo", [ ("y", bool_adt) ]);
+              Rel ("trueo", [ Var ("x", bool_adt) ]);
+              Rel ("trueo", [ Var ("y", bool_adt) ]);
             ];
           conj
             [
-              Rel ("falseo", [ ("x", bool_adt) ]);
-              Rel ("falseo", [ ("y", bool_adt) ]);
+              Rel ("falseo", [ Var ("x", bool_adt) ]);
+              Rel ("falseo", [ Var ("y", bool_adt) ]);
             ];
         ];
   }
@@ -131,14 +131,7 @@ let ex_noto =
     {
       name = "maino";
       args = [ ("o", bool_adt) ];
-      body =
-        Fresh
-          ( ("temp", bool_adt),
-            conj
-              [
-                Rel ("falseo", [ ("temp", bool_adt) ]);
-                Rel ("noto", [ ("temp", bool_adt); ("o", bool_adt) ]);
-              ] );
+      body = Rel ("noto", [ false_adv; Var ("o", bool_adt) ]);
     };
   ]
 
@@ -153,14 +146,7 @@ let ex_noto_rev =
     {
       name = "maino";
       args = [ ("o", bool_adt) ];
-      body =
-        Fresh
-          ( ("temp", bool_adt),
-            conj
-              [
-                Rel ("falseo", [ ("temp", bool_adt) ]);
-                Rel ("noto", [ ("temp", bool_adt); ("o", bool_adt) ]);
-              ] );
+      body = Rel ("noto", [ false_adv; Var ("o", bool_adt) ])
     };
   ]
 
@@ -176,13 +162,13 @@ let xoro =
         [
           conj
             [
-              Rel ("noto", [ ("x", bool_adt); ("y", bool_adt) ]);
-              Rel ("trueo", [ ("o", bool_adt) ]);
+              Rel ("noto", [ Var ("x", bool_adt); Var ("y", bool_adt) ]);
+              Rel ("trueo", [ Var ("o", bool_adt) ]);
             ];
           conj
             [
-              Rel ("sameo", [ ("x", bool_adt); ("y", bool_adt) ]);
-              Rel ("falseo", [ ("o", bool_adt) ]);
+              Rel ("sameo", [ Var ("x", bool_adt); Var ("y", bool_adt) ]);
+              Rel ("falseo", [ Var ("o", bool_adt) ]);
             ];
         ];
   }
@@ -198,19 +184,7 @@ let ex_xoro =
     {
       name = "maino";
       args = [ ("o", bool_adt) ];
-      body =
-        Fresh
-          ( ("x", bool_adt),
-            Fresh
-              ( ("y", bool_adt),
-                conj
-                  [
-                    Rel ("falseo", [ ("x", bool_adt) ]);
-                    Rel ("trueo", [ ("y", bool_adt) ]);
-                    Rel
-                      ( "xoro",
-                        [ ("x", bool_adt); ("y", bool_adt); ("o", bool_adt) ] );
-                  ] ) );
+      body = Rel ( "xoro", [ true_adv; false_adv; Var ("o", bool_adt) ] );
     };
   ]
 
@@ -227,19 +201,7 @@ let ex_xoro_rev =
     {
       name = "maino";
       args = [ ("o", bool_adt) ];
-      body =
-        Fresh
-          ( ("x", bool_adt),
-            Fresh
-              ( ("y", bool_adt),
-                conj
-                  [
-                    Rel ("falseo", [ ("x", bool_adt) ]);
-                    Rel ("trueo", [ ("y", bool_adt) ]);
-                    Rel
-                      ( "xoro",
-                        [ ("o", bool_adt); ("y", bool_adt); ("x", bool_adt) ] );
-                  ] ) );
+      body = Rel ( "xoro", [ Var ("o", bool_adt); true_adv; false_adv] );
     };
   ]
 
@@ -265,7 +227,7 @@ let ex_noto_pair =
                       (Var ("o", Prod (bool_adt, bool_adt)))
                       (Var ("x", bool_adt))
                       (Var ("y", bool_adt));
-                    Rel ("noto", [ ("x", bool_adt); ("y", bool_adt) ]);
+                    Rel ("noto", [ Var ("x", bool_adt); Var ("y", bool_adt) ]);
                   ] ) );
     };
   ]
@@ -339,7 +301,7 @@ let ex_multi_vars =
     {
       name = "maino";
       args = [ ("x", bool_adt); ("y", bool_adt) ];
-      body = Rel ("sameo", [ ("x", bool_adt); ("y", bool_adt) ]);
+      body = Rel ("sameo", [ Var ("x", bool_adt); Var ("y", bool_adt) ]);
     };
   ]
 
@@ -358,12 +320,11 @@ let ex_contra_recursion =
         Fresh
           ( ("temp", bool_adt),
             Conj
-              ( Rel ("maino", [ ("temp", bool_adt) ]),
-                Rel ("noto", [ ("temp", bool_adt); ("o", bool_adt) ]) ) );
+              ( Rel ("maino", [ Var ("temp", bool_adt) ]),
+                Rel ("noto", [ Var ("temp", bool_adt); Var ("o", bool_adt) ]) ) );
     };
   ]
 
-(* TODO: ex_contra_recursion_res *)
 let ex_contra_recursion_res = []
 
 let ex_var_has_val_zero =
@@ -418,20 +379,20 @@ let ex_small_transitive_closure =
       args = [ ("x", nat_adt 3); ("y", nat_adt 3) ];
       body =
         Disj
-          ( Rel ("grapho", [ ("x", nat_adt 3); ("y", nat_adt 3) ]),
+          ( Rel ("grapho", [ Var ("x", nat_adt 3); Var ("y", nat_adt 3) ]),
             Fresh
               ( ("intermed", nat_adt 3),
                 Conj
                   ( Rel
-                      ("connecto", [ ("x", nat_adt 3); ("intermed", nat_adt 3) ]),
+                      ("connecto", [ Var ("x", nat_adt 3); Var ("intermed", nat_adt 3) ]),
                     Rel
-                      ("connecto", [ ("intermed", nat_adt 3); ("y", nat_adt 3) ])
+                      ("connecto", [ Var ("intermed", nat_adt 3); Var ("y", nat_adt 3) ])
                   ) ) );
     };
     {
       name = "maino";
       args = [ ("x", nat_adt 3); ("y", nat_adt 3) ];
-      body = Rel ("connecto", [ ("x", nat_adt 3); ("y", nat_adt 3) ]);
+      body = Rel ("connecto", [ Var ("x", nat_adt 3); Var ("y", nat_adt 3) ]);
     };
   ]
 
@@ -471,20 +432,20 @@ let ex_small_transitive_closure_loop =
       args = [ ("x", nat_adt 3); ("y", nat_adt 3) ];
       body =
         Disj
-          ( Rel ("grapho", [ ("x", nat_adt 3); ("y", nat_adt 3) ]),
+          ( Rel ("grapho", [ Var ("x", nat_adt 3); Var ("y", nat_adt 3) ]),
             Fresh
               ( ("intermed", nat_adt 3),
                 Conj
                   ( Rel
-                      ("connecto", [ ("x", nat_adt 3); ("intermed", nat_adt 3) ]),
+                      ("connecto", [ Var ("x", nat_adt 3); Var ("intermed", nat_adt 3) ]),
                     Rel
-                      ("connecto", [ ("intermed", nat_adt 3); ("y", nat_adt 3) ])
+                      ("connecto", [ Var ("intermed", nat_adt 3); Var ("y", nat_adt 3) ])
                   ) ) );
     };
     {
       name = "maino";
       args = [ ("x", nat_adt 3); ("y", nat_adt 3) ];
-      body = Rel ("connecto", [ ("x", nat_adt 3); ("y", nat_adt 3) ]);
+      body = Rel ("connecto", [ Var ("x", nat_adt 3); Var ("y", nat_adt 3) ]);
     };
   ]
 
@@ -526,14 +487,14 @@ let ex_small_transitive_closure_loop_fail =
       args = [ ("x", nat_adt 3); ("y", nat_adt 3) ];
       body =
         Disj
-          ( Rel ("grapho", [ ("x", nat_adt 3); ("y", nat_adt 3) ]),
+          ( Rel ("grapho", [ Var ("x", nat_adt 3); Var ("y", nat_adt 3) ]),
             Fresh
               ( ("intermed", nat_adt 3),
                 Conj
                   ( Rel
-                      ("connecto", [ ("x", nat_adt 3); ("intermed", nat_adt 3) ]),
+                      ("connecto", [ Var ("x", nat_adt 3); Var ("intermed", nat_adt 3) ]),
                     Rel
-                      ("connecto", [ ("intermed", nat_adt 3); ("y", nat_adt 3) ])
+                      ("connecto", [ Var ("intermed", nat_adt 3); Var ("y", nat_adt 3) ])
                   ) ) );
     };
     {
@@ -541,11 +502,7 @@ let ex_small_transitive_closure_loop_fail =
       args = [ ("x", nat_adt 3); ("y", nat_adt 3) ];
       body =
         (* test if 2 is connected to 0, should fail *)
-        Conj
-          ( Rel ("connecto", [ ("x", nat_adt 3); ("y", nat_adt 3) ]),
-            Conj
-              ( Eqo (Var ("x", nat_adt 3), nat_adv 3 2),
-                Eqo (Var ("y", nat_adt 3), nat_adv 3 0) ) );
+        Rel ("connecto", [ nat_adv 3 2; nat_adv 3 0 ]);
     };
   ]
 
@@ -726,98 +683,98 @@ let ex_sudoku_4x4 =
             Rel
               ( "valid_4x4",
                 [
-                  ("a", nat_adt 4);
-                  ("b", nat_adt 4);
-                  ("c", nat_adt 4);
-                  ("d", nat_adt 4);
+                  Var ("a", nat_adt 4);
+                  Var ("b", nat_adt 4);
+                  Var ("c", nat_adt 4);
+                  Var ("d", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("a", nat_adt 4);
-                  ("b", nat_adt 4);
-                  ("e", nat_adt 4);
-                  ("f", nat_adt 4);
+                  Var ("a", nat_adt 4);
+                  Var ("b", nat_adt 4);
+                  Var ("e", nat_adt 4);
+                  Var ("f", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("a", nat_adt 4);
-                  ("e", nat_adt 4);
-                  ("i", nat_adt 4);
-                  ("m", nat_adt 4);
+                  Var ("a", nat_adt 4);
+                  Var ("e", nat_adt 4);
+                  Var ("i", nat_adt 4);
+                  Var ("m", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("i", nat_adt 4);
-                  ("j", nat_adt 4);
-                  ("m", nat_adt 4);
-                  ("n", nat_adt 4);
+                  Var ("i", nat_adt 4);
+                  Var ("j", nat_adt 4);
+                  Var ("m", nat_adt 4);
+                  Var ("n", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("i", nat_adt 4);
-                  ("j", nat_adt 4);
-                  ("k", nat_adt 4);
-                  ("l", nat_adt 4);
+                  Var ("i", nat_adt 4);
+                  Var ("j", nat_adt 4);
+                  Var ("k", nat_adt 4);
+                  Var ("l", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("k", nat_adt 4);
-                  ("l", nat_adt 4);
-                  ("o", nat_adt 4);
-                  ("p", nat_adt 4);
+                  Var ("k", nat_adt 4);
+                  Var ("l", nat_adt 4);
+                  Var ("o", nat_adt 4);
+                  Var ("p", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("m", nat_adt 4);
-                  ("n", nat_adt 4);
-                  ("o", nat_adt 4);
-                  ("p", nat_adt 4);
+                  Var ("m", nat_adt 4);
+                  Var ("n", nat_adt 4);
+                  Var ("o", nat_adt 4);
+                  Var ("p", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("b", nat_adt 4);
-                  ("f", nat_adt 4);
-                  ("j", nat_adt 4);
-                  ("n", nat_adt 4);
+                  Var ("b", nat_adt 4);
+                  Var ("f", nat_adt 4);
+                  Var ("j", nat_adt 4);
+                  Var ("n", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("e", nat_adt 4);
-                  ("f", nat_adt 4);
-                  ("g", nat_adt 4);
-                  ("h", nat_adt 4);
+                  Var ("e", nat_adt 4);
+                  Var ("f", nat_adt 4);
+                  Var ("g", nat_adt 4);
+                  Var ("h", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("c", nat_adt 4);
-                  ("d", nat_adt 4);
-                  ("g", nat_adt 4);
-                  ("h", nat_adt 4);
+                  Var ("c", nat_adt 4);
+                  Var ("d", nat_adt 4);
+                  Var ("g", nat_adt 4);
+                  Var ("h", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("d", nat_adt 4);
-                  ("h", nat_adt 4);
-                  ("l", nat_adt 4);
-                  ("p", nat_adt 4);
+                  Var ("d", nat_adt 4);
+                  Var ("h", nat_adt 4);
+                  Var ("l", nat_adt 4);
+                  Var ("p", nat_adt 4);
                 ] );
             Rel
               ( "valid_4x4",
                 [
-                  ("c", nat_adt 4);
-                  ("g", nat_adt 4);
-                  ("k", nat_adt 4);
-                  ("o", nat_adt 4);
+                  Var ("c", nat_adt 4);
+                  Var ("g", nat_adt 4);
+                  Var ("k", nat_adt 4);
+                  Var ("o", nat_adt 4);
                 ] );
           ];
     };
@@ -852,22 +809,22 @@ let ex_sudoku_4x4 =
             Rel
               ( "sudoku_4x4",
                 [
-                  ("a", nat_adt 4);
-                  ("b", nat_adt 4);
-                  ("c", nat_adt 4);
-                  ("d", nat_adt 4);
-                  ("e", nat_adt 4);
-                  ("f", nat_adt 4);
-                  ("g", nat_adt 4);
-                  ("h", nat_adt 4);
-                  ("i", nat_adt 4);
-                  ("j", nat_adt 4);
-                  ("k", nat_adt 4);
-                  ("l", nat_adt 4);
-                  ("m", nat_adt 4);
-                  ("n", nat_adt 4);
-                  ("o", nat_adt 4);
-                  ("p", nat_adt 4);
+                  Var ("a", nat_adt 4);
+                  Var ("b", nat_adt 4);
+                  Var ("c", nat_adt 4);
+                  Var ("d", nat_adt 4);
+                  Var ("e", nat_adt 4);
+                  Var ("f", nat_adt 4);
+                  Var ("g", nat_adt 4);
+                  Var ("h", nat_adt 4);
+                  Var ("i", nat_adt 4);
+                  Var ("j", nat_adt 4);
+                  Var ("k", nat_adt 4);
+                  Var ("l", nat_adt 4);
+                  Var ("m", nat_adt 4);
+                  Var ("n", nat_adt 4);
+                  Var ("o", nat_adt 4);
+                  Var ("p", nat_adt 4);
                 ] );
           ];
     };

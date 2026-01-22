@@ -252,17 +252,30 @@ let rec compile_neqo (a : adv) (b : adv) : 'elt sk =
           Neqo (Var (y, comp_yt), Var comp_x)))
   | _ -> Succeed
 
-let rec compile_sk (e : 'elt sk) : 'elt sk =
+let rec map3 f x_list y_list z_list =
+  match x_list, y_list, z_list with
+  | [], [], [] -> []
+  | x :: xs, y :: ys, z :: zs -> (f x y z) :: (map3 f xs ys zs)
+  | _ -> invalid_arg "List lengths must match!"
+
+(* takes an uncompiled sk and list of uncompiled rels, and returns the compiled sk *)
+let rec compile_sk (e : 'elt sk) (rels : 'elt rel list) : 'elt sk =
   match e with
   | Succeed -> Succeed
   | Fail -> Fail
-  | Conj (a, b) -> Conj (compile_sk a, compile_sk b)
-  | Disj (a, b) -> Disj (compile_sk a, compile_sk b)
+  | Conj (a, b) -> Conj (compile_sk a rels, compile_sk b rels)
+  | Disj (a, b) -> Disj (compile_sk a rels, compile_sk b rels)
   | Fresh ((var, t), exp) ->
       let comp_t = compile_adt t in
-      Fresh ((var, comp_t), Conj (enforce_var_type (var, t), compile_sk exp))
+      Fresh ((var, comp_t), Conj (enforce_var_type (var, t), compile_sk exp rels))
   | Rel (name, args) ->
-      Rel (name, List.map (fun (v, vt) -> (v, compile_adt vt)) args)
+      let called_rel = List.find (fun r -> r.name = name) rels in
+      let arg_ts = List.map snd called_rel.args in
+      let comp_arg_ts = List.map compile_adt arg_ts in
+      let vars_to_pass = List.map (fun t -> (gensym ~s:"carg" (), t)) comp_arg_ts in
+      let advs_to_pass = List.map (fun v -> Var v) vars_to_pass in
+      let prep_vars = conj (map3 gen_compile_adv args arg_ts vars_to_pass) in
+      create_freshes vars_to_pass (Conj ( prep_vars, Rel (name, advs_to_pass) ))
   | Eqo (a, b) -> compile_eqo a b
   | Neqo (a, b) -> compile_neqo a b
   | Factor x -> Factor x
@@ -271,13 +284,17 @@ let enforce_arg_types (args : var list) : 'elt sk =
   let enforce_exps = List.map enforce_var_type args in
   conj enforce_exps
 
-let compile_rel (r : 'elt rel) : 'elt rel =
+(* takes uncompiled rel and list of uncompiled rels, and returns compiled rel *)
+let compile_rel (r : 'elt rel) (rels : 'elt rel list) : 'elt rel =
   let cargs = List.map (fun (var, t) -> (var, compile_adt t)) r.args in
   {
     name = r.name;
     args = cargs;
     body =
-      Conj (enforce_arg_types r.args, compile_sk r.body);
+      Conj (enforce_arg_types r.args, compile_sk r.body rels);
   }
 
-let compile_sk_prgm (p : 'elt sk_prgm) : 'elt sk_prgm = List.map compile_rel p
+let compile_sk_prgm (p : 'elt sk_prgm) : 'elt sk_prgm =
+  List.map (Fun.flip compile_rel p) p
+
+

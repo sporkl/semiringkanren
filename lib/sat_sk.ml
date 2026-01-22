@@ -3,10 +3,10 @@ module Sat = Msat_sat
 module E = Sat.Int_lit
 module F = Msat_tseitin.Make (E)
 
-let rec bind_vars (avs : var list) (bvs : var list) : 'elt sk =
-  match (avs, bvs) with
+let rec bind_advs (xs : adv list) (ys : adv list) : 'elt sk =
+  match (xs, ys) with
   | [], [] -> Succeed
-  | av :: avds, bv :: bvds -> Conj (Eqo (Var av, Var bv), bind_vars avds bvds)
+  | x :: xds, y :: yds -> Conj (Eqo (x, y), bind_advs xds yds)
   | _ -> invalid_arg "both arguments must be same size"
 
 let rename_variable ((vn, _vt) : var) (env_old : var list) (env_new : var list) : var =
@@ -28,7 +28,7 @@ let rec rename_variables_sk (exp : 'elt sk) (env_old : var list) (env_new : var 
   | Conj (e1, e2) -> Conj (rename_variables_sk e1 env_old env_new, rename_variables_sk e2 env_old env_new)
   | Disj (e1, e2) -> Disj (rename_variables_sk e1 env_old env_new, rename_variables_sk e2 env_old env_new)
   | Fresh (v, body) -> Fresh (v, rename_variables_sk body (v :: env_old) (v :: env_new))
-  | Rel (name, args) -> Rel (name, List.map (fun v -> rename_variable v env_old env_new) args)
+  | Rel (name, args) -> Rel (name, List.map (fun x -> rename_variables_adv x env_old env_new) args)
   | Eqo (adv1, adv2) -> Eqo (rename_variables_adv adv1 env_old env_new, rename_variables_adv adv2 env_old env_new)
   | Neqo (adv1, adv2) -> Neqo (rename_variables_adv adv1 env_old env_new, rename_variables_adv adv2 env_old env_new)
   | Factor x -> Factor x
@@ -46,11 +46,12 @@ let rec unroll_recursions (exp : 'elt sk) (rels : bool sk_prgm) (gas : int) :
   | Rel (name, args) ->
       if gas = 0 then Fail
       else
-        let new_vars =
-          List.map (fun (_vv, vt) -> (gensym ~s:"arg" (), vt)) args
-        in
         let the_rel = (List.find (fun r -> r.name = name) rels) in
-        let bound_var_exp = bind_vars args new_vars in
+        let new_vars =
+          List.map (fun (_vv, vt) -> (gensym ~s:"arg" (), vt)) the_rel.args
+        in
+        let new_advs = List.map (fun v -> Var v) new_vars in
+        let bound_var_exp = bind_advs args new_advs in
         let corrected_body = rename_variables_sk the_rel.body the_rel.args new_vars in
         create_freshes new_vars
           (Conj (bound_var_exp, unroll_recursions corrected_body rels (gas - 1)))
@@ -123,32 +124,6 @@ let rec sat_of_sk (exp : bool sk) (env : named_satadv list) : F.t =
   | Disj (e1, e2) -> F.make_or [ sat_of_sk e1 env; sat_of_sk e2 env ]
   | Fresh (v, body) -> sat_of_sk body (named_satadv_of_var v :: env)
   | Rel (_name, _args) -> invalid_arg "sat_of_sk doesn't handle recursions!"
-  (* eqo cases *)
-  (* | Eqo (Var (_vn, Unit), Sole) -> F.f_true *)
-  (* | Eqo (Var (vn, Sum (Unit, Unit)), Left Sole) -> *)
-  (*     let[@warning "-partial-match"] _, SatVar atom = *)
-  (*       List.find (fun (n, _sv) -> n = vn) env *)
-  (*     in *)
-  (*     F.make_atom atom *)
-  (* | Eqo (Var (vn, Sum (Unit, Unit)), Right Sole) -> *)
-  (*     let[@warning "-partial-match"] _, SatVar atom = *)
-  (*       List.find (fun (n, _sv) -> n = vn) env *)
-  (*     in *)
-  (*     F.make_not (F.make_atom atom) *)
-  (* | Eqo (Var (vn, Prod (lt, rt)), Pair (Var (xn, xt), Var (yn, yt))) *)
-  (*   when lt = xt && rt = yt -> *)
-  (*     let[@warning "-partial-match"] _, SatPair (absva, absvd) = *)
-  (*       List.find (fun (n, _sv) -> n = vn) env *)
-  (*     in *)
-  (*     let _, xsv = List.find (fun (n, _sv) -> n = xn) env in *)
-  (*     let _, ysv = List.find (fun (n, _sv) -> n = yn) env in *)
-  (*     F.make_and [ unify_satadvs absva xsv; unify_satadvs absvd ysv ] *)
-  (* | Eqo (Var (an, at), Var (bn, bt)) when at = bt -> *)
-  (*     let nsv1 = List.find (fun (n, _sv) -> n = an) env in *)
-  (*     let nsv2 = List.find (fun (n, _sv) -> n = bn) env in *)
-  (*     unify_named_satadvs nsv1 nsv2 *)
-  (* | Eqo (x, Var y) -> *)
-  (*     sat_of_sk (Eqo (Var y, x)) env (1* swap args so don't duplicate cases *1) *)
   | Eqo (x, y) -> 
       unify_satadvs (satadv_of_adv x env) (satadv_of_adv y env)
   (* neqo cases *)

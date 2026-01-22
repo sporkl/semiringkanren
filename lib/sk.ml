@@ -14,7 +14,7 @@ type 'elt sk =
   | Conj of 'elt sk * 'elt sk
   | Disj of 'elt sk * 'elt sk
   | Fresh of var * 'elt sk
-  | Rel of string * var list
+  | Rel of string * adv list
   | Eqo of adv * adv
   | Neqo of adv * adv
   | Factor of 'elt

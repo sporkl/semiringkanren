@@ -143,16 +143,16 @@ module Make (SA : Semiring_array.S) = struct
         (* find the rel *)
         let rel = List.find (fun r -> r.name = name) rels in
         (* new names for rel inner args *)
-        let rel_args =
+        let inner_args =
           List.map (fun (_argn, argt) -> (gensym ~s:"arg" (), argt)) rel.args
         in
         (* add the inner args to the environment *)
-        let args_and_env = rel_args @ env in
+        let args_and_env = inner_args @ env in
         (* unify the internal rel args and the variables they're called with *)
         let unify_args_tensor =
           eval_sk
             (conj
-               (List.map2 (fun arg var -> Eqo (Var arg, Var var)) rel_args args))
+               (List.map2 (fun inner_arg arg -> Eqo (Var inner_arg, arg)) inner_args args))
             args_and_env rels
         in
         (* expand the called rel tensor to fit the current env *)
