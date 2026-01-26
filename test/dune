@@ -22,3 +22,8 @@
   (name test_sat_sk)
   (modules test_sat_sk)
   (libraries semiringkanren semiringkanren_examples))
+
+(test
+  (name test_array_sk_max_add_poly)
+  (modules test_array_sk_max_add_poly)
+  (libraries semiringkanren semiringkanren_examples))

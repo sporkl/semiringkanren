@@ -1,5 +1,5 @@
 (* variable types *)
-type adt = Unit | Sum of adt * adt | Prod of adt * adt
+type adt = Unit | Sum of adt * adt | Prod of adt * adt | TVar of string
 
 (* variable is a name with a type *)
 type var = string * adt
@@ -87,21 +87,25 @@ let bin_adv s n =
 
 (* HELPER FUNCTIONS *)
 
-(* size of an adt *)
-let rec adt_size (t : adt) : int =
+let tvar_lookup (tvar_env : (string * 'a) list) (tvar : string) : 'a =
+  Option.get @@ List.find_map (fun (x, a) -> if x = tvar then Some a else None) tvar_env
+
+(* size of an adt, optional argument with association list of type variable sizes *)
+let rec adt_size ?(tvars : (string * int) list = []) (t : adt) : int =
   match t with
   | Unit -> 1
   | Sum (x, y) -> adt_size x + adt_size y
   | Prod (x, y) -> adt_size x * adt_size y
+  | TVar tvar -> tvar_lookup tvars tvar
 
-(* size of an adv *)
-let rec adv_size (v : adv) : int =
+(* size of an adv, optional argument with association list of type variable sizes *)
+let rec adv_size ?(tvars : (string * int) list = []) (v : adv) : int =
   match v with
   | Sole -> 1
   | Left a -> adv_size a
   | Right b -> adv_size b
   | Pair (a, b) -> (adv_size a) * (adv_size b)
-  | Var (_x, xt) -> adt_size xt
+  | Var (_x, xt) -> adt_size ~tvars xt
 
 (* check that an adv inhabits a given type *)
 let rec adv_has_type (v : adv) (t : adt) : bool =
@@ -110,11 +114,13 @@ let rec adv_has_type (v : adv) (t : adt) : bool =
   | Left a, Sum (at, _bt) -> adv_has_type a at
   | Right b, Sum (_at, bt) -> adv_has_type b bt
   | Pair (a, b), Prod (at, bt) -> adv_has_type a at && adv_has_type b bt
-  | Var (_x, xt), _ -> xt = t
+  | Var (_x, xt), _ when xt = t -> true
+  | Var (_x, TVar tvar1), TVar tvar2 when tvar1 = tvar2 -> true
   | _ -> false
 
 (* size of a list of vars *)
-let env_size env = List.fold_left (fun acc x -> acc + adt_size (snd x)) 0 env
+let env_size ?(tvars : (string * int) list = []) env =
+  List.fold_left (fun acc x -> acc + adt_size ~tvars (snd x)) 0 env
 
 (* create freshes with given type *)
 let rec create_freshes (vars : var list) (body : 'elt sk) : 'elt sk =

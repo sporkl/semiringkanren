@@ -64,6 +64,7 @@ module Make (SA : Semiring_array.S) = struct
         let ln = n / rts in
         let rn = n mod rts in
         Pair (adv_of_arr_idx ln lt, adv_of_arr_idx rn rt)
+    | TVar _ -> invalid_arg "array_sk does not support TVars!"
 
   let rec advs_eq_at_env_idx (a : adv) (b : adv) (env : var list)
       (idx : int array) : bool =

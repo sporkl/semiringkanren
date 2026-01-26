@@ -850,6 +850,184 @@ let ex_sudoku_4x4_res_partial =
     nat_adv 4 2;
   ]
 
+let poly_sameo = {
+  name = "poly_sameo";
+  args = [ ("x", TVar "a"); ("y", TVar "a") ];
+  body = Eqo (Var ("x", TVar "a"), Var ("y", TVar "a"))
+}
+
+let ex_poly_sameo_bool = [
+  poly_sameo;
+  {
+    name = "maino";
+    args = [("x", bool_adt); ("y", bool_adt)];
+    body = Rel ("poly_sameo", [Var ("x", bool_adt); Var ("y", bool_adt)])
+  } ]
+
+let ex_poly_sameo_bool_res = [ [true_adv; true_adv]; [false_adv; false_adv] ]
+
+let ex_poly_sameo_nat = [
+  poly_sameo;
+  {
+    name = "maino";
+    args = [("x", nat_adt 4); ("y", nat_adt 4)];
+    body = Rel ("poly_sameo", [Var ("x", nat_adt 4); Var ("y", nat_adt 4)])
+  } ]
+
+let ex_poly_sameo_nat_res = [
+  [nat_adv 4 0; nat_adv 4 0];
+  [nat_adv 4 1; nat_adv 4 1];
+  [nat_adv 4 2; nat_adv 4 2];
+  [nat_adv 4 3; nat_adv 4 3]
+]
+
+let ex_poly_sameo_unit = [
+  poly_sameo;
+  {
+    name = "maino";
+    args = [("x", Unit); ("y", Unit)];
+    body = Rel ("poly_sameo", [Var ("x", Unit); Var ("y", Unit)])
+  }
+]
+
+let ex_poly_sameo_unit_res = [[Sole]]
+
+let poly_diffo = {
+  name = "poly_diffo";
+  args = [("x", TVar "xt"); ("y", TVar "xt")];
+  body = Neqo (Var ("x", TVar "xt"), Var ("y", TVar "yt"))
+}
+
+let ex_poly_diffo_nat = [
+  poly_diffo;
+  {
+    name = "maino";
+    args = [("x", nat_adt 3); ("y", nat_adt 3)];
+    body = Rel("poly_diffo", [Var ("x", nat_adt 3); Var ("y", nat_adt 3)])
+  }
+]
+
+let ex_poly_diffo_nat_res = [
+  [nat_adv 3 0; nat_adv 3 1];
+  [nat_adv 3 0; nat_adv 3 2];
+  [nat_adv 3 1; nat_adv 3 0];
+  [nat_adv 3 1; nat_adv 3 2];
+  [nat_adv 3 2; nat_adv 3 0];
+  [nat_adv 3 2; nat_adv 3 1]
+]
+
+let ex_poly_diffo_unit = [
+  poly_diffo;
+  {
+    name = "maino";
+    args = [("x", Unit); ("y", Unit)];
+    body = Rel("poly_diffo", [Var ("x", Unit); Var ("y", Unit)])
+  }
+]
+
+let ex_poly_diffo_unit_res = []
+
+(* not exactly xor-compatible, because can have (true, false) -> (false) *)
+(* but solutions should be strictly a superset of xor for bools *)
+let poly_xoro = {
+  name = "poly_xoro";
+  args = [("x", TVar "a"); ("y", TVar "a"); ("o", TVar "a")];
+  body = Disj (
+    Conj (
+      Eqo (Var ("x", TVar "a"), Var ("y", TVar "a")),
+      Conj (
+        Neqo (Var ("x", TVar "a"), Var ("o", TVar "a")),
+        Neqo (Var ("y", TVar "a"), Var ("o", TVar "a")))),
+    Conj (
+      Neqo (Var ("x", TVar "a"), Var ("y", TVar "a")),
+      Disj (
+        Eqo (Var ("x", TVar "a"), Var ("o", TVar "a")),
+        Eqo (Var ("y", TVar "a"), Var ("o", TVar "a")))))
+}
+
+let ex_poly_xoro = [
+  xoro;
+  poly_xoro;
+  {
+    name = "maino";
+    args = [("a", bool_adt); ("b", bool_adt); ("c", bool_adt)];
+    body =
+      Conj (
+        Rel ("xoro", [Var ("a", bool_adt); Var ("b", bool_adt); Var ("c", bool_adt)]),
+        Rel ("poly_xoro", [Var ("a", bool_adt); Var ("b", bool_adt); Var ("c", bool_adt)]))}]
+
+let ex_poly_xoro_res = [
+  [false_adv; false_adv; false_adv];
+  [false_adv; true_adv; true_adv];
+  [true_adv; false_adv; true_adv];
+  [true_adv; true_adv; false_adv]
+]
+
+let poly_rotate_left = {
+  name = "poly_rotate_left";
+  args =
+    [("x", Prod (TVar "ta", Prod (TVar "tb", TVar "tc")));
+    ("o", Prod (TVar "tb", Prod (TVar "tc", TVar "ta")))];
+  body =
+    Fresh (("a", TVar "ta"),
+      Fresh (("b", TVar "tb"),
+        Fresh (("c", TVar "tc"),
+          Conj (
+            Eqo (
+              Pair (Var ("a", TVar "ta"), Pair (Var ("b", TVar "tb"), Var ("c", TVar "tc"))),
+              Var ("x", Prod (TVar "ta", Prod (TVar "tb", TVar "tc")))),
+            Eqo (
+              Pair (Var ("b", TVar "tb"), Pair (Var ("c", TVar "tc"), Var ("a", TVar "ta"))),
+              Var ("o", Prod (TVar "tb", Prod (TVar "tc", TVar "ta")))))))) }
+
+let ex_poly_rotate_left = [
+  poly_rotate_left;
+  {
+    name = "maino";
+    args = [("o", Prod (nat_adt 4, Prod (nat_adt 5, nat_adt 3)))];
+    body =
+      Rel ("poly_rotate_left", [
+        Pair (nat_adv 3 0, Pair (nat_adv 4 1, nat_adv 5 2));
+        Var ("o", Prod (nat_adt 4, Prod (nat_adt 5, nat_adt 3)))]) }
+]
+
+let ex_poly_rotate_left_res = [
+  [Pair (nat_adv 4 1, Pair (nat_adv 5 2, nat_adv 3 0))]
+]
+
+let ex_poly_fresh_sum_bool = [
+  {
+    name = "poly_fresh_sum";
+    args = [("x", TVar "tx")];
+    body = Fresh (("y", TVar "tx"), Succeed)
+  };
+  {
+    name = "maino";
+    args = [];
+    body = Fresh (("x", bool_adt), Rel ("poly_fresh_sum", [Var ("x", bool_adt)]))
+  }
+]
+
+let ex_poly_fresh_sum_bool_res_max_add = [(0.0, [])]
+
+(* ideally should behave as if new version of rel with correct types was executed *)
+let ex_poly_fresh_sum_bool_res_add_mul = [(4.0, [])]
+
+let ex_poly_fresh_sum2_bool = [
+  {
+    name = "poly_fresh_sum";
+    args = [("x", TVar "tx")];
+    body = Fresh (("y", TVar "tx"), Eqo (Var ("x", TVar "tx"), Var ("x", TVar "tx")))
+  };
+  {
+    name = "maino";
+    args = [];
+    body = Fresh (("x", bool_adt), Rel ("poly_fresh_sum", [Var ("x", bool_adt)]))
+  }
+]
+
+(* same test results as prior case, but internal tvar size is probably different *)
+
 (* run tests *)
 
 let test_example (eskpm : 'a sk_prgm -> ('a * adv list) list) (ex_name : string)

@@ -12,6 +12,7 @@ let rec compile_adt (t : adt) : adt =
       (* put a tag in front of it *)
       Prod (bool_adt, c)
   | Prod (x, y) -> Prod (compile_adt x, compile_adt y)
+  | TVar _ -> invalid_arg "compile_adt does not support TVar!"
 
 let rec adt_values (t : adt) : adv list =
   match t with
@@ -22,6 +23,7 @@ let rec adt_values (t : adt) : adv list =
       a_vals @ b_vals
   | Prod (a, b) ->
       List.flatten (List.map (fun x -> List.map (fun y -> Pair (x, y)) (adt_values b)) (adt_values a))
+  | TVar _ -> invalid_arg "adt_values does not support TVar!"
 
 (* takes a compiled adv without variables, and returns a list of the boolean values in order *)
 let rec extract_nonvar_compiled_adv_bools (v : adv) : bool list =
@@ -45,6 +47,7 @@ let rec coerce_nonvar_compiled_adv_help (bs : bool list) (t : adt) : adv * bool 
       let coerce_y, bs2 = coerce_nonvar_compiled_adv_help bs1 yt in
       Pair (coerce_x, coerce_y), bs2
   | Sum (_, _), _ -> invalid_arg "adt must be compiled!"
+  | TVar _, _ -> invalid_arg "coerce_nonvar_compiled_adv_help does not support TVar!"
 
 (* takes a compiled adv without variables, and a compiled adt, and coerces the val unto the type *)
 (* assumes |t| >= |v|, but if |v| > |t| then I _think_ it should decoerce (ignores bools not in original type) *)
@@ -70,6 +73,7 @@ let rec compile_nonvar_adv (v : adv) (t : adt) : adv =
       Pair (Right Sole, coerce_y)
   | Pair (x, y), Prod (xt, yt) -> Pair (compile_nonvar_adv x xt, compile_nonvar_adv y yt)
   | Var _, _ -> invalid_arg "adv must not contain var!"
+  | _, TVar _ -> invalid_arg "TVar not supported!"
   | _ -> invalid_arg "adv and adt do not match!"
 
 (* takes a compiled adv, it's decompiled target type, and reconstructs adv of orig type *)
@@ -91,6 +95,7 @@ let rec decompile_compiled_nonvar_adv (v : adv) (t : adt) : adv =
   | Pair (x, y), Prod (xt, yt) ->
       Pair (decompile_compiled_nonvar_adv x xt, decompile_compiled_nonvar_adv y yt)
   | Var _, _ -> invalid_arg "adv must not contain var!"
+  | _, TVar _ -> invalid_arg "tvar not supported!"
   | _ -> invalid_arg "compiled adv and adt do not match!"
 
 (* takes a var (string * adt), and returns an sk that enforces valid values for compiled var *)
@@ -113,6 +118,7 @@ let rec enforce_var_type (v : var) : 'elt sk =
           Conj (
             Eqo (Var (vn, comp_vt), Pair (Var (xn, comp_xt), Var (yn, comp_yt))),
             Conj (enforce_var_type (xn, xt), enforce_var_type (yn, yt)))))
+  | _, TVar _ -> invalid_arg "TVar not supported!"
   | _ -> failwith "Somehow variable type and compiled type are not compatible?"
 
 (* takes a (compiled) adt and a list of boolean vars, and creates an adv using the bool vars matching the type *)
@@ -125,6 +131,7 @@ let rec bool_var_adv_of_comp_adt (t : adt) (bs : var list) : adv * var list =
       let x, bs1 = bool_var_adv_of_comp_adt xt bs in
       let y, bs2 = bool_var_adv_of_comp_adt yt bs1 in
       Pair (x, y), bs2
+  | TVar _ -> invalid_arg "TVar not supported!"
 
 (* takes an adv and a list of bools, and unifies bools within the adv with the list of bools, in depth-first left->right order *)
 let rec unify_bool_vars (value : adv) (bool_vars : var list) : 'elt sk * var list =
@@ -150,6 +157,7 @@ let rec count_comp_adt_bools (t : adt) : int =
   | Sum (Unit, Unit) -> 1
   | Sum _ -> invalid_arg "adt must be compiled!"
   | Prod (xt, yt) -> (count_comp_adt_bools xt) + (count_comp_adt_bools yt)
+  | TVar _ -> invalid_arg "TVar not supported!"
 
 (* counts the number of boolean vals held by a compiled adv *)
 let rec count_comp_adv_bools (v : adv) : int =
@@ -201,6 +209,7 @@ let rec gen_compile_adv (v : adv) (vt : adt) (outvar : var) : 'elt sk =
             Eqo (Var outvar, Pair (Var comp_x, Var comp_y)))))
   | Var (xn, xt), _ ->
       Eqo (Var outvar, Var (xn, compile_adt xt))
+  | _, TVar _ -> invalid_arg "TVar not supported!"
   | _ -> invalid_arg "adv and adt do not match!"
 
 (* compiles an eqo so that only variables on the left, and only left sole/right sole/satvar-compatible on the right *)

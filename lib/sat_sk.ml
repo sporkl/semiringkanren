@@ -83,6 +83,7 @@ let rec satadv_of_adt typ =
   | Sum (Unit, Unit) -> SatVar (E.fresh ())
   | Prod (a, b) -> SatPair (satadv_of_adt a, satadv_of_adt b)
   | Sum (_, _) -> invalid_arg "doesn't handle non-bool sums"
+  | TVar _ -> invalid_arg "TVar not supported!"
 
 let named_satadv_of_var (v, vt) = (v, satadv_of_adt vt)
 
