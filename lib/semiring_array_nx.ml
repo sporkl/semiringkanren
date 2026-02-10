@@ -11,10 +11,10 @@ module Add_mul :
   let shape = Nx.shape
   let reshape = Fun.flip Nx.reshape
   let concat_horizontal a b = Nx.concatenate ~axis:0 [ a; b ]
-  let sum axis x = Nx.sum ~axes:[| axis |] ~keepdims:false x
-  let add = Nx.add
-  let mul = Nx.mul
-  let smul = Nx.rmul_s
+  let sum axis x = Nx.sum ~axes:[ axis ] ~keepdims:false x
+  let add x y = Nx.add x y
+  let mul x y = Nx.mul x y
+  let smul s x = Nx.rmul_s s x
   let print x = Nx.print_data x
 end
 
@@ -31,10 +31,10 @@ module Max_add :
   let shape = Nx.shape
   let reshape = Fun.flip Nx.reshape
   let concat_horizontal a b = Nx.concatenate ~axis:0 [ a; b ]
-  let sum axis x = Nx.max ~axes:[| axis |] ~keepdims:false x
-  let add = Nx.maximum
-  let mul = Nx.add
-  let smul = Nx.radd_s
+  let sum axis x = Nx.max ~axes:[ axis ] ~keepdims:false x
+  let add x y = Nx.maximum x y
+  let mul x y = Nx.add x y
+  let smul s x = Nx.radd_s s x
   let print x = Nx.print_data x
 end
 
@@ -51,9 +51,9 @@ module Max_min :
   let shape = Nx.shape
   let reshape = Fun.flip Nx.reshape
   let concat_horizontal a b = Nx.concatenate ~axis:0 [ a; b ]
-  let sum axis x = Nx.max ~axes:[| axis |] ~keepdims:false x
-  let add = Nx.maximum
-  let mul = Nx.minimum
-  let smul = Nx.rminimum_s
+  let sum axis x = Nx.max ~axes:[ axis ] ~keepdims:false x
+  let add x y = Nx.maximum x y
+  let mul x y = Nx.minimum x y
+  let smul s x = Nx.rminimum_s s x
   let print x = Nx.print_data x
 end

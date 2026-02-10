@@ -217,13 +217,15 @@ module Make (SA : Semiring_array.S) = struct
       [] (SA.shape cr.body)
 
   let eval_sk_prgm (prgm : rel list) : comp_rel list =
+    (* let comp_poly_prgm = prgm in *)
+    let comp_poly_prgm = Polymorphic_sk.compile_polymorphic_sk_prgm prgm in
     let init_comp_rels =
       List.map
         (fun (r : rel) ->
           { name = r.name; args = r.args; body = zeros (shape_of_env r.args) })
-        prgm
+        comp_poly_prgm
     in
-    eval_sk_prgm_help prgm init_comp_rels
+    eval_sk_prgm_help comp_poly_prgm init_comp_rels
 
   let eval_sk_prgm_maino (prgm : rel list) =
     List.find (fun r -> r.name = "maino") (eval_sk_prgm prgm)

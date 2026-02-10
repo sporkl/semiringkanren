@@ -303,7 +303,9 @@ let compile_rel (r : 'elt rel) (rels : 'elt rel list) : 'elt rel =
       Conj (enforce_arg_types r.args, compile_sk r.body rels);
   }
 
-let compile_sk_prgm (p : 'elt sk_prgm) : 'elt sk_prgm =
-  List.map (Fun.flip compile_rel p) p
+let compile_sk_prgm (prgm : 'elt sk_prgm) : 'elt sk_prgm =
+  (* let comp_poly_prgm = prgm in *)
+  let comp_poly_prgm = Polymorphic_sk.compile_polymorphic_sk_prgm prgm in
+  List.map (Fun.flip compile_rel comp_poly_prgm) comp_poly_prgm
 
 

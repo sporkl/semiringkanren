@@ -927,6 +927,51 @@ let ex_poly_diffo_unit = [
 
 let ex_poly_diffo_unit_res = []
 
+let poly_swap = {
+  name = "poly_swap";
+  args = [("x", Prod (TVar "a", TVar "b")); ("y", Prod (TVar "b", TVar "a"))];
+  body =
+    Fresh (("val_a", TVar "a"),
+      Fresh (("val_b", TVar "b"),
+        Conj (
+          Eqo (
+            Pair (Var ("val_a", TVar "a"), Var ("val_b", TVar "b")),
+            Var ("x", Prod (TVar "a", TVar "b"))),
+          Eqo (
+            Pair (Var ("val_b", TVar "b"), Var ("val_a", TVar "a")),
+            Var ("y", Prod (TVar "b", TVar "a"))))))
+}
+
+let ex_poly_swap = [
+  poly_swap;
+  {
+    name = "maino";
+    args = [("o", Prod (nat_adt 3, bool_adt))];
+    body = 
+      Rel ("poly_swap", [Pair (false_adv, nat_adv 3 2); Var ("o", Prod (nat_adt 3, bool_adt))])
+  }
+]
+
+let ex_poly_swap_res = [[Pair (nat_adv 3 2, false_adv)]]
+
+let ex_poly_swap_double = [
+  poly_swap;
+  {
+    name = "maino";
+    args = [("o", Prod (bool_adt, nat_adt 3))];
+    body = 
+      Fresh (("intermed", Prod (nat_adt 3, bool_adt)),
+        Conj (
+          Rel (
+            "poly_swap",
+            [Pair (false_adv, nat_adv 3 2); Var ("intermed", Prod (nat_adt 3, bool_adt))]),
+          Rel (
+            "poly_swap",
+            [Var ("intermed", Prod (nat_adt 3, bool_adt)); Var ("o", Prod (bool_adt, nat_adt 3))])))
+  }]
+
+let ex_poly_swap_double_res = [[Pair (false_adv, nat_adv 3 2)]]
+
 (* not exactly xor-compatible, because can have (true, false) -> (false) *)
 (* but solutions should be strictly a superset of xor for bools *)
 let poly_xoro = {
@@ -1028,6 +1073,67 @@ let ex_poly_fresh_sum2_bool = [
 
 (* same test results as prior case, but internal tvar size is probably different *)
 
+let ex_option_is_none = [
+  {
+    name = "option_is_none";
+    args = [("opt", Sum (Unit, TVar "a")); ("o", bool_adt)];
+    body =
+      Disj (
+        Fresh (("x", TVar "a"),
+          Conj (
+            Eqo (Var ("opt", Sum (Unit, TVar "a")), Right (Var ("x", TVar "a"))),
+            Eqo (Var ("o", bool_adt), false_adv))),
+        Conj (
+          Eqo (Var ("opt", Sum (Unit, TVar "a")), Left Sole),
+          Eqo (Var ("o", bool_adt), true_adv)))
+  };
+  {
+    name = "maino";
+    args = [("o", bool_adt)];
+    body =
+        Rel ("option_is_none", [Right (nat_adv 5 2); Var ("o", bool_adt)])
+  }
+]
+
+let ex_option_is_none_res = [[false_adv]]
+
+let ex_rotationally_equivalent = [
+  poly_rotate_left;
+  {
+    name = "rotationally_equivalent";
+    args = [
+      ("target", Prod (TVar "a", Prod (TVar "a", TVar "a")));
+      ("x", Prod (TVar "a", Prod (TVar "a", TVar "a")))
+    ];
+    body =
+      Disj (
+        Eqo (
+          Var ("target", Prod (TVar "a", Prod (TVar "a", TVar "a"))),
+          Var ("x", Prod (TVar "a", Prod (TVar "a", TVar "a")))),
+        Fresh (("rot_x", Prod (TVar "a", Prod (TVar "a", TVar "a"))),
+          Conj (
+            Rel ("poly_rotate_left", [
+              Var ("x", Prod (TVar "a", Prod (TVar "a", TVar "a")));
+              Var ("rot_x", Prod (TVar "a", Prod (TVar "a", TVar "a")))]),
+            Rel ("rotate_and_check", [
+              Var ("target", Prod (TVar "a", Prod (TVar "a", TVar "a")));
+              Var ("rot_x", Prod (TVar "a", Prod (TVar "a", TVar "a")))]))))
+  };
+  {
+    name = "maino";
+    args = [("o", Prod (nat_adt 3, Prod (nat_adt 3, nat_adt 3)))];
+    body =
+      Rel ("rotationally_equivalent", [
+        Pair (nat_adv 3 0, Pair (nat_adv 3 1, nat_adv 3 2));
+        Var ("o", Prod (nat_adt 3, Prod (nat_adt 3, nat_adt 3)))])
+  }]
+
+let ex_rotationally_equivalent_res = [
+  [Pair (nat_adv 3 0, Pair (nat_adv 3 1, nat_adv 3 2))];
+  [Pair (nat_adv 3 1, Pair (nat_adv 3 2, nat_adv 3 0))];
+  [Pair (nat_adv 3 2, Pair (nat_adv 3 0, nat_adv 3 1))]
+]
+              
 (* run tests *)
 
 let test_example (eskpm : 'a sk_prgm -> ('a * adv list) list) (ex_name : string)
