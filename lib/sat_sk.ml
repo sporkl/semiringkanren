@@ -145,7 +145,7 @@ let rec reify_satadv evalr v =
 (* should generate an expression that evaluates to false if variable equals solution *)
 let rec prevent_satadv_solution v s =
   match (v, s) with
-  | SatUnit, Sole -> F.f_true
+  | SatUnit, Sole -> F.f_false
   | SatFalse, Left Sole -> F.f_true
   | SatTrue, Right Sole -> F.f_true
   | SatPair (av, dv), Pair (a, d) ->

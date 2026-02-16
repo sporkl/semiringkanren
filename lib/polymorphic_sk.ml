@@ -139,10 +139,10 @@ let rec unify_or_extract_pattern_var (outer : adv) (inner : var) : 'elt sk * var
         ],
         var_xt :: var_yt :: var_at :: var_bt :: (vars_left @ vars_right),
         body_left_pattern_vars @ body_right_pattern_vars
-    | _, TVar s ->
+    | _, TVar _s ->
         Succeed,
         [],
-        [{poly_var = (gensym ~s:"poly_var" ()), TVar s; conc_var = outer}]
+        [{poly_var = inner; conc_var = outer}]
     | _ -> invalid_arg "outer and inner types do not match!"
 
 (* basically just append-map over unify_or_extract_pattern_var *)
@@ -268,7 +268,15 @@ let rec count_tvar_sk_occurrences (e : 'elt sk) (tv : string) : int =
   | Factor _ -> 0
 
 let count_tvar_sk_prgm_occurrences (prgm : 'elt sk_prgm) (tv : string) : int =
-  List.fold_left (fun acc rel -> acc + (count_tvar_sk_occurrences rel.body tv)) 0 prgm
+  (* only want to count size in the rel where the tvar originated *)
+  let rel_with_tv =
+    List.find
+      (fun rel -> 
+        let arg_ts = List.map snd rel.args in
+        List.mem tv (List.concat_map extract_adt_tvars arg_ts))
+      prgm
+  in
+  max 1 (count_tvar_sk_occurrences rel_with_tv.body tv)
 
 let rec replace_tvars_in_adt (tvar_map : (string * adt) list) (typ : adt) : adt =
   match typ with

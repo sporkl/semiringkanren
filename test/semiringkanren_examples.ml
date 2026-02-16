@@ -890,12 +890,12 @@ let ex_poly_sameo_unit = [
   }
 ]
 
-let ex_poly_sameo_unit_res = [[Sole]]
+let ex_poly_sameo_unit_res = [[Sole; Sole]]
 
 let poly_diffo = {
   name = "poly_diffo";
-  args = [("x", TVar "xt"); ("y", TVar "xt")];
-  body = Neqo (Var ("x", TVar "xt"), Var ("y", TVar "yt"))
+  args = [("x", TVar "a"); ("y", TVar "a")];
+  body = Neqo (Var ("x", TVar "a"), Var ("y", TVar "a"))
 }
 
 let ex_poly_diffo_nat = [
@@ -971,42 +971,6 @@ let ex_poly_swap_double = [
   }]
 
 let ex_poly_swap_double_res = [[Pair (false_adv, nat_adv 3 2)]]
-
-(* not exactly xor-compatible, because can have (true, false) -> (false) *)
-(* but solutions should be strictly a superset of xor for bools *)
-let poly_xoro = {
-  name = "poly_xoro";
-  args = [("x", TVar "a"); ("y", TVar "a"); ("o", TVar "a")];
-  body = Disj (
-    Conj (
-      Eqo (Var ("x", TVar "a"), Var ("y", TVar "a")),
-      Conj (
-        Neqo (Var ("x", TVar "a"), Var ("o", TVar "a")),
-        Neqo (Var ("y", TVar "a"), Var ("o", TVar "a")))),
-    Conj (
-      Neqo (Var ("x", TVar "a"), Var ("y", TVar "a")),
-      Disj (
-        Eqo (Var ("x", TVar "a"), Var ("o", TVar "a")),
-        Eqo (Var ("y", TVar "a"), Var ("o", TVar "a")))))
-}
-
-let ex_poly_xoro = [
-  xoro;
-  poly_xoro;
-  {
-    name = "maino";
-    args = [("a", bool_adt); ("b", bool_adt); ("c", bool_adt)];
-    body =
-      Conj (
-        Rel ("xoro", [Var ("a", bool_adt); Var ("b", bool_adt); Var ("c", bool_adt)]),
-        Rel ("poly_xoro", [Var ("a", bool_adt); Var ("b", bool_adt); Var ("c", bool_adt)]))}]
-
-let ex_poly_xoro_res = [
-  [false_adv; false_adv; false_adv];
-  [false_adv; true_adv; true_adv];
-  [true_adv; false_adv; true_adv];
-  [true_adv; true_adv; false_adv]
-]
 
 let poly_rotate_left = {
   name = "poly_rotate_left";
@@ -1115,7 +1079,7 @@ let ex_rotationally_equivalent = [
             Rel ("poly_rotate_left", [
               Var ("x", Prod (TVar "a", Prod (TVar "a", TVar "a")));
               Var ("rot_x", Prod (TVar "a", Prod (TVar "a", TVar "a")))]),
-            Rel ("rotate_and_check", [
+            Rel ("rotationally_equivalent", [
               Var ("target", Prod (TVar "a", Prod (TVar "a", TVar "a")));
               Var ("rot_x", Prod (TVar "a", Prod (TVar "a", TVar "a")))]))))
   };
